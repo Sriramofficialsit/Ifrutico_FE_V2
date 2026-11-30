@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { DEFAULT_BILLING_CONFIG, pricePer, linksOf } from '../utils/billModes';
 import { unitOf, isLowStock, formatQty, priceQtyOf, perLabel, toPacks, fromPacks, formatStock, stockUnitLabel } from '../utils/units';
-import { Plus, Edit, AlertCircle, X, Trash2, ArrowRightLeft, Layers, Check, Image as ImageIcon, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { Plus, PackagePlus, Edit, AlertCircle, X, Trash2, ArrowRightLeft, Layers, Check, Image as ImageIcon, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { useAuth } from '../Context/AuthContext';
 import { apiFetch, assetUrl } from '../utils/api';
 import { createPortal } from 'react-dom';
@@ -34,6 +34,14 @@ const boxOf = (f) => {
     packCount: Number(f.cQty) > 0 ? Number(f.cQty) : 0,
     packCountUnit: f.cUnit,
   };
+};
+// Price is saved per box; the form can take it per box or per kg (converted with the box weight)
+const r2n = (n) => Math.round(n * 100) / 100;
+const boxPriceOf = (f) => {
+  if (f.priceBasis !== 'kg') return f.price;
+  const kg = boxOf(f).packWeight / 1000;
+  const p = Number(f.kgPrice);
+  return kg > 0 && p > 0 ? String(r2n(p * kg)) : '';
 };
 // Saved product -> form fields (older products without box contents are filled from their unit / piece weight / density)
 const boxFromItem = (item) => {
@@ -84,7 +92,9 @@ export default function Stock() {
     sku: '',
     category: 'fruits',
     customCategory: '',
-    price: '',
+    price: '', // per box (what is saved)
+    priceBasis: 'box', // 'box' | 'kg' — how the price is entered in the form
+    kgPrice: '',
     gstIncluded: false, // false = price is before GST (5% added at billing)
     stock: '', // in boxes
     ...EMPTY_BOX, // box contents: weight / volume / pcs-or-scoops, and which one stock is tracked in
@@ -128,6 +138,30 @@ export default function Stock() {
       .then((d) => setBranches((d.data || []).filter((u) => u.role === 'staff')))
       .catch(console.error);
   }, [isAdmin]);
+
+  // Add newly received boxes to central stock (atomic on the server, so sales in between are kept)
+  const [restockItem, setRestockItem] = useState(null);
+  const [restockQty, setRestockQty] = useState('');
+  const openRestock = (item) => { setRestockItem(item); setRestockQty(''); };
+  const handleRestock = async (e) => {
+    e.preventDefault();
+    const qty = fromPacks(restockQty, restockItem);
+    if (!(qty > 0)) {
+      toast.error('Enter how many to add');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await apiFetch('/product/restock', { method: 'POST', body: { sku: restockItem.sku, quantity: qty } });
+      toast.success(`Added ${formatStock(qty, restockItem)} to ${restockItem.itemName}`);
+      setRestockItem(null);
+      fetchItems(page);
+    } catch (err) {
+      toast.error(err.message || 'Failed to add stock');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const openTransfer = (item) => {
     setTransferItem(item);
@@ -274,6 +308,8 @@ export default function Stock() {
         category: item.category || 'fruits',
         customCategory: '',
         price: item.price !== undefined ? item.price.toString() : '',
+        priceBasis: 'box',
+        kgPrice: '',
         gstIncluded: !!item.gstIncluded,
         stock: item.stock !== undefined ? String(toPacks(item.stock, item)) : '',
         ...boxFromItem(item),
@@ -286,6 +322,8 @@ export default function Stock() {
         category: 'fruits',
         customCategory: '',
         price: '',
+        priceBasis: 'box',
+        kgPrice: '',
         gstIncluded: false,
         stock: '',
         ...EMPTY_BOX,
@@ -308,7 +346,12 @@ export default function Stock() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!formData.itemName.trim() || !formData.sku.trim() || !formData.price || formData.stock === '') {
+    if (formData.priceBasis === 'kg' && !(boxOf(formData).packWeight > 0)) {
+      toast.error('Enter the box weight to price per kg');
+      return;
+    }
+    const price = boxPriceOf(formData);
+    if (!formData.itemName.trim() || !formData.sku.trim() || !price || formData.stock === '') {
       toast.error('Please fill all required fields');
       return;
     }
@@ -332,7 +375,7 @@ export default function Stock() {
     payload.append('itemName', formData.itemName.trim());
     if (!currentItem) payload.append('sku', formData.sku.trim().toUpperCase());
     payload.append('category', category);
-    payload.append('price', formData.price);
+    payload.append('price', price);
     payload.append('priceQty', String(box.priceQty));
     payload.append('unit', box.unit);
     payload.append('packWeight', String(box.packWeight));
@@ -364,6 +407,17 @@ export default function Stock() {
       setSubmitting(false);
     }
   };
+
+  const boxPrice = Number(boxPriceOf(formData)) || 0;
+  // Switch the price input between per box and per kg, carrying the value across
+  const setPriceBasis = (basis) => setFormData((prev) => {
+    if (prev.priceBasis === basis) return prev;
+    const kg = boxOf(prev).packWeight / 1000;
+    if (basis === 'kg') {
+      return { ...prev, priceBasis: 'kg', kgPrice: Number(prev.price) > 0 && kg > 0 ? String(r2n(Number(prev.price) / kg)) : prev.kgPrice };
+    }
+    return { ...prev, priceBasis: 'box', price: boxPriceOf(prev) || prev.price };
+  });
 
   const handleDelete = async (sku) => {
     if (!window.confirm('Delete this product?')) return;
@@ -498,6 +552,7 @@ export default function Stock() {
                       {isAdmin && (
                         <td className="p-5">
                           <div className="flex items-center gap-2">
+                            <button title="Add stock" aria-label="Add stock" onClick={() => openRestock(item)} className="p-2 rounded-lg hover:bg-emerald-50 text-emerald-600"><PackagePlus size={18} /></button>
                             <button title="Transfer to branch" onClick={() => openTransfer(item)} className="p-2 rounded-lg hover:bg-emerald-50 text-emerald-600"><ArrowRightLeft size={18} /></button>
                             <button onClick={() => openModal(item)} className="p-2 rounded-lg hover:bg-gray-100 text-emerald-600"><Edit size={18} /></button>
                             <button onClick={() => handleDelete(item.sku)} className="p-2 rounded-lg hover:bg-red-50 text-red-500"><Trash2 size={18}/></button>
@@ -664,6 +719,37 @@ export default function Stock() {
         document.body
       )}
 
+      {restockItem && createPortal(
+        <div className="fixed inset-0 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <form onSubmit={handleRestock} className="bg-white rounded-3xl shadow-2xl border border-gray-100 max-w-md w-full p-6 space-y-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">Add Stock</h2>
+                <p className="text-sm text-gray-500">{restockItem.itemName} · Central now: {formatStock(restockItem.centralStock ?? restockItem.stock, restockItem)}</p>
+              </div>
+              <button type="button" onClick={() => setRestockItem(null)} className="p-2 rounded-xl hover:bg-gray-100 text-gray-400"><X size={20} /></button>
+            </div>
+            <div>
+              <label htmlFor="restock-qty" className="block text-sm font-semibold mb-2 text-gray-700">Boxes to add ({stockUnitLabel(restockItem)})</label>
+              <input id="restock-qty" type="number" min="0" autoFocus
+                step={unitOf(restockItem) === 'pcs' && priceQtyOf(restockItem) === 1 ? '1' : '0.001'}
+                value={restockQty} onChange={(e) => setRestockQty(e.target.value)}
+                className="w-full h-12 px-4 rounded-xl border border-gray-200 focus:border-emerald-500 outline-none" />
+              {Number(restockQty) > 0 && (
+                <p className="mt-1 text-xs text-gray-500">
+                  New central stock: <b>{formatStock(Number(restockItem.centralStock ?? restockItem.stock ?? 0) + fromPacks(restockQty, restockItem), restockItem)}</b>
+                </p>
+              )}
+            </div>
+            <button type="submit" disabled={submitting}
+              className="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold disabled:opacity-60">
+              {submitting ? 'Adding...' : 'Add Stock'}
+            </button>
+          </form>
+        </div>,
+        document.body
+      )}
+
       {transferItem && createPortal(
         <div className="fixed inset-0 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <form onSubmit={handleTransfer} className="bg-white rounded-3xl shadow-2xl border border-gray-100 max-w-md w-full p-6 space-y-4">
@@ -780,7 +866,7 @@ export default function Stock() {
 
                   {(() => {
                     const box = boxOf(formData);
-                    const draft = { ...box, price: Number(formData.price) || 0 };
+                    const draft = { ...box, price: boxPrice };
                     const fmt = (v) => `₹${Number(v.toFixed(2)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
                     const cWord = formData.cUnit === 'scoop' ? 'scoop' : 'pc';
                     const l = linksOf(draft, billingCfg);
@@ -866,9 +952,33 @@ export default function Stock() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-sm font-semibold mb-2 text-gray-700">Price per box (₹)</label>
-                            <input type="number" name="price" value={formData.price} onChange={handleInputChange} required min="0" step="0.01"
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <label htmlFor="product-price" className="text-sm font-semibold text-gray-700">Price (₹)</label>
+                              <div role="radiogroup" aria-label="Price entered per" className="flex h-7 p-0.5 rounded-lg bg-gray-100">
+                                {[['box', 'per box'], ['kg', 'per kg']].map(([v, lbl]) => {
+                                  const off = v === 'kg' && !(box.packWeight > 0) && formData.priceBasis !== 'kg';
+                                  return (
+                                    <button key={v} type="button" role="radio" aria-checked={formData.priceBasis === v} disabled={off}
+                                      title={off ? 'Enter the box weight first' : undefined}
+                                      onClick={() => setPriceBasis(v)}
+                                      className={`px-2.5 rounded-md text-xs font-semibold transition-colors ${formData.priceBasis === v ? 'bg-white text-emerald-700 shadow-sm' : off ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:text-gray-800'}`}>
+                                      {lbl}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            <input id="product-price" type="number" name={formData.priceBasis === 'kg' ? 'kgPrice' : 'price'}
+                              value={formData.priceBasis === 'kg' ? formData.kgPrice : formData.price} onChange={handleInputChange} required min="0" step="0.01"
+                              placeholder={formData.priceBasis === 'kg' ? 'Price for 1 kg' : 'Price for one box'}
                               className="w-full h-12 px-4 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-all shadow-sm" />
+                            {formData.priceBasis === 'kg' && (
+                              <p className="mt-1 text-xs text-gray-500">
+                                {box.packWeight > 0
+                                  ? (boxPrice > 0 ? `= ${fmt(boxPrice)} per box (${formatQty(r3n(box.packWeight / 1000), 'kg')})` : `Box weight: ${formatQty(r3n(box.packWeight / 1000), 'kg')}`)
+                                  : <span className="text-amber-700">Enter the box weight above to price per kg</span>}
+                              </p>
+                            )}
                           </div>
                           <div>
                             <label className="block text-sm font-semibold mb-2 text-gray-700">{currentItem ? 'Stock' : 'Initial Stock'} (boxes)</label>
@@ -927,11 +1037,11 @@ export default function Stock() {
                           ? 'Customers pay exactly this price. The 5% GST is already inside it, so nothing is added at billing.'
                           : 'Leave unticked if the price is before GST. 5% GST is added on top at billing.'}
                       </span>
-                      {Number(formData.price) > 0 && (
+                      {boxPrice > 0 && (
                         <span className="block text-xs font-semibold text-emerald-700 mt-1.5">
                           {formData.gstIncluded
-                            ? `Customer pays ₹${Number(formData.price).toLocaleString('en-IN')} per box (includes ₹${((Number(formData.price) * 5) / 105).toFixed(2)} GST)`
-                            : `Customer pays ₹${(Number(formData.price) * 1.05).toFixed(2)} per box (₹${Number(formData.price).toLocaleString('en-IN')} + ₹${(Number(formData.price) * 0.05).toFixed(2)} GST)`}
+                            ? `Customer pays ₹${boxPrice.toLocaleString('en-IN')} per box (includes ₹${((boxPrice * 5) / 105).toFixed(2)} GST)`
+                            : `Customer pays ₹${(boxPrice * 1.05).toFixed(2)} per box (₹${boxPrice.toLocaleString('en-IN')} + ₹${(boxPrice * 0.05).toFixed(2)} GST)`}
                         </span>
                       )}
                     </span>
