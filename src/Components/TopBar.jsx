@@ -19,6 +19,7 @@ export default function TopBar({ collapsed, mobileOpen, setMobileOpen }) {
     if (path.includes('customers'))  return 'Customers';
     if (path.includes('reports'))    return 'Reports';
     if (path.includes('records'))    return 'Records';
+    if (path.includes('security'))   return 'Security Center';
     if (path.includes('login-activity')) return 'Login Activity';
     if (path.includes('team'))       return 'Branch Management';
     if (path.includes('menu-leads')) return 'Menu Leads';

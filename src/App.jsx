@@ -32,6 +32,7 @@ const DealershipLeads = lazy(() => import("./Pages/DealershipLeads"));
 const TestimonialManager = lazy(() => import("./Pages/TestimonialManager"));
 const Campaigns = lazy(() => import("./Pages/Campaigns"));
 const Coupons = lazy(() => import("./Pages/Coupons"));
+const SecurityCenter = lazy(() => import("./Pages/SecurityCenter"));
 
 import { AuthProvider, useAuth } from "./Context/AuthContext";
 import { ThemeProvider } from "./Context/ThemeContext";
@@ -97,6 +98,7 @@ function Layout() {
             <Route path="/customers" element={user?.role === 'admin' ? <Customers /> : <Navigate to="/dashboard" replace />} />
             <Route path="/team" element={user?.role === 'admin' ? <Salespersons /> : <Navigate to="/dashboard" replace />} />
             <Route path="/team/:id" element={user?.role === 'admin' ? <BranchDetail /> : <Navigate to="/dashboard" replace />} />
+            <Route path="/security" element={user?.role === 'admin' ? <SecurityCenter /> : <Navigate to="/dashboard" replace />} />
             <Route path="/login-activity" element={user?.role === 'admin' ? <LoginActivity /> : <Navigate to="/dashboard" replace />} />
             <Route path="/menu-leads" element={user?.role === 'admin' ? <MenuLeads /> : <Navigate to="/dashboard" replace />} />
             <Route path="/order-leads" element={user?.role === 'admin' ? <OrderLeads /> : <Navigate to="/dashboard" replace />} />

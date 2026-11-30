@@ -27,6 +27,7 @@ import {
   Mail,
   TicketPercent,
   Sheet,
+  ShieldAlert,
 } from 'lucide-react';
 
 const menuItems = [
@@ -45,6 +46,7 @@ const menuItems = [
   { path: '/reports', icon: BarChart3, label: 'Reports' },
   { path: '/records', icon: Sheet, label: 'Records', adminOnly: true },
   { path: '/team', icon: Users, label: 'Branch Management', adminOnly: true },
+  { path: '/security', icon: ShieldAlert, label: 'Security Center', adminOnly: true },
   { path: '/login-activity', icon: History, label: 'Login Activity', adminOnly: true },
   { path: '/menu-leads', icon: PhoneCall, label: 'Menu Leads', adminOnly: true },
   { path: '/order-leads', icon: ShoppingBag, label: 'Order Leads', adminOnly: true },
