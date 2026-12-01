@@ -14,12 +14,26 @@ const CUSTOM = "__custom__"; // category <select> value that reveals the free-te
 // One box / pack of a product in all three measures. Price and stock are per box; the box ratios
 // (weight : volume : pcs/scoops) drive every conversion in Retail, Events (litres) and Stalls (scoops / pcs).
 const BOX_DIMS = [
-  { key: 'weight', label: 'Weight', qty: 'wQty', unit: 'wUnit', units: [['kg', 'kg'], ['g', 'g']], chips: { kg: [1, 2, 4, 5], g: [250, 500, 1000] } },
-  { key: 'volume', label: 'Volume', qty: 'vQty', unit: 'vUnit', units: [['ltr', 'ltr'], ['ml', 'ml']], chips: { ltr: [1, 2, 4, 5], ml: [250, 500, 1000] } },
-  { key: 'count', label: 'Pieces / Scoops', qty: 'cQty', unit: 'cUnit', units: [['pcs', 'pcs'], ['scoop', 'scoops']], chips: { pcs: [1, 6, 12, 24], scoop: [20, 40, 50, 60] } },
+  { key: 'weight', label: 'Weight', qty: 'wQty', tot: 'wTot', unit: 'wUnit', units: [['kg', 'kg'], ['g', 'g']], chips: { kg: [1, 2, 4, 5], g: [250, 500, 1000] } },
+  { key: 'volume', label: 'Volume', qty: 'vQty', tot: 'vTot', unit: 'vUnit', units: [['ltr', 'ltr'], ['ml', 'ml']], chips: { ltr: [1, 2, 4, 5], ml: [250, 500, 1000] } },
+  { key: 'count', label: 'Pieces / Scoops', qty: 'cQty', tot: 'cTot', unit: 'cUnit', units: [['pcs', 'pcs'], ['scoop', 'scoops']], chips: { pcs: [1, 6, 12, 24], scoop: [20, 40, 50, 60] } },
 ];
-const EMPTY_BOX = { wQty: '', wUnit: 'kg', vQty: '', vUnit: 'ltr', cQty: '', cUnit: 'pcs', track: 'weight' };
+// qtyBasis: box contents entered per box, or as the total for all boxes (per box = total / no. of boxes)
+const QTY_ENTRY = { qtyBasis: 'box', wTot: '', vTot: '', cTot: '' };
+const EMPTY_BOX = { wQty: '', wUnit: 'kg', vQty: '', vUnit: 'ltr', cQty: '', cUnit: 'pcs', track: 'weight', ...QTY_ENTRY };
 const r3n = (n) => Math.round(n * 1000) / 1000;
+const r6n = (n) => Math.round(n * 1e6) / 1e6;
+// In 'total' mode, recompute the per-box amounts from the totals and the box count (stock)
+const syncTotals = (f) => {
+  if (f.qtyBasis !== 'total') return f;
+  const n = Number(f.stock);
+  const next = { ...f };
+  BOX_DIMS.forEach((d) => {
+    const t = Number(f[d.tot]);
+    next[d.qty] = t > 0 && n > 0 ? String(r6n(t / n)) : '';
+  });
+  return next;
+};
 // Form fields -> what is saved: stock unit + amount per box (priceQty) + box contents in g / ml / count
 const boxOf = (f) => {
   const dims = BOX_DIMS.filter((d) => Number(f[d.qty]) > 0);
@@ -313,6 +327,7 @@ export default function Stock() {
         gstIncluded: !!item.gstIncluded,
         stock: item.stock !== undefined ? String(toPacks(item.stock, item)) : '',
         ...boxFromItem(item),
+        ...QTY_ENTRY,
       });
     } else {
       setCurrentItem(null);
@@ -334,8 +349,20 @@ export default function Stock() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => syncTotals({ ...prev, [name]: value }));
   };
+  const updateForm = (patch) => setFormData((prev) => syncTotals({ ...prev, ...patch }));
+  // Switch box contents between per-box and total entry, carrying the values across
+  const setQtyBasis = (basis) => setFormData((prev) => {
+    if (prev.qtyBasis === basis) return prev;
+    if (basis === 'box') return { ...prev, qtyBasis: 'box' };
+    const n = Number(prev.stock);
+    const tots = Object.fromEntries(BOX_DIMS.map((d) => {
+      const q = Number(prev[d.qty]);
+      return [d.tot, q > 0 && n > 0 ? String(r6n(q * n)) : ''];
+    }));
+    return syncTotals({ ...prev, ...tots, qtyBasis: 'total' });
+  });
 
   const handleFileChange = (e) => {
     if (e.target.files) {
@@ -869,6 +896,7 @@ export default function Stock() {
                     const draft = { ...box, price: boxPrice };
                     const fmt = (v) => `₹${Number(v.toFixed(2)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
                     const cWord = formData.cUnit === 'scoop' ? 'scoop' : 'pc';
+                    const isTotal = formData.qtyBasis === 'total';
                     const l = linksOf(draft, billingCfg);
                     const tiles = [
                       ['kg', '1 kg'], ['ltr', '1 ltr'], [formData.cUnit, `1 ${cWord}`],
@@ -876,11 +904,35 @@ export default function Stock() {
                     return (
                       <>
                         <div>
-                          <label className="block text-sm font-semibold text-gray-700">One box / pack holds</label>
-                          <p className="text-xs text-gray-500 mt-0.5 mb-2">Fill in all three for the most accurate stock across Retail, Events (litres) and Stalls (scoops / pcs). Price and stock below are per box.</p>
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="block text-sm font-semibold text-gray-700">{isTotal ? 'All boxes hold (total)' : 'One box / pack holds'}</label>
+                            <div role="radiogroup" aria-label="Box contents entered as" className="flex h-7 p-0.5 rounded-lg bg-gray-100">
+                              {[['box', 'Per box'], ['total', 'Total']].map(([v, lbl]) => (
+                                <button key={v} type="button" role="radio" aria-checked={formData.qtyBasis === v}
+                                  onClick={() => setQtyBasis(v)}
+                                  className={`px-2.5 rounded-md text-xs font-semibold transition-colors ${formData.qtyBasis === v ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
+                                  {lbl}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <p className="text-xs text-gray-500 mt-0.5 mb-2">
+                            {isTotal
+                              ? 'Enter the total for all boxes and the number of boxes — per box = total ÷ no. of boxes.'
+                              : 'Fill in all three for the most accurate stock across Retail, Events (litres) and Stalls (scoops / pcs). Price and stock below are per box.'}
+                          </p>
+                          {isTotal && (
+                            <div className="mb-2">
+                              <label htmlFor="box-count" className="block text-xs font-semibold mb-1 text-gray-700">No. of boxes</label>
+                              <input id="box-count" type="number" inputMode="decimal" name="stock" value={formData.stock} onChange={handleInputChange} min="0" step="1"
+                                placeholder="e.g. 10"
+                                className="w-full h-12 px-4 rounded-xl border border-gray-200 bg-white text-base font-semibold text-gray-900 placeholder:font-normal placeholder:text-gray-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-all shadow-sm" />
+                            </div>
+                          )}
                           <div className="rounded-2xl border border-gray-200 bg-white divide-y divide-gray-100 overflow-hidden">
                             {BOX_DIMS.map((d) => {
                               const on = Number(formData[d.qty]) > 0;
+                              const entered = isTotal ? formData[d.tot] : formData[d.qty];
                               const tracked = box.track === d.key;
                               const unitWord = formData[d.unit] === 'scoop' ? 'scoops' : formData[d.unit];
                               return (
@@ -899,9 +951,9 @@ export default function Stock() {
                                     )}
                                   </div>
                                   <div className="flex gap-2">
-                                    <input type="number" inputMode="decimal" min="0" step={d.key === 'count' && formData.cUnit === 'pcs' ? '1' : '0.001'} value={formData[d.qty]}
-                                      onChange={(e) => setFormData((prev) => ({ ...prev, [d.qty]: e.target.value }))}
-                                      placeholder={`${d.label} per box`} aria-label={`${d.label} per box`}
+                                    <input type="number" inputMode="decimal" min="0" step={d.key === 'count' && formData.cUnit === 'pcs' ? '1' : '0.001'} value={entered}
+                                      onChange={(e) => updateForm({ [isTotal ? d.tot : d.qty]: e.target.value })}
+                                      placeholder={isTotal ? `Total ${d.label.toLowerCase()}` : `${d.label} per box`} aria-label={isTotal ? `Total ${d.label.toLowerCase()}` : `${d.label} per box`}
                                       className="flex-1 min-w-0 h-12 px-4 rounded-xl border border-gray-200 bg-white text-base font-semibold text-gray-900 placeholder:font-normal placeholder:text-gray-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-all shadow-sm" />
                                     <div role="radiogroup" aria-label={`${d.label} unit`} className="flex shrink-0 h-12 p-1 rounded-xl bg-gray-100">
                                       {d.units.map(([v, lbl]) => (
@@ -914,14 +966,21 @@ export default function Stock() {
                                     </div>
                                   </div>
                                   <div className="mt-2 flex flex-wrap gap-1.5">
-                                    {(d.chips[formData[d.unit]] || []).map((q) => (
+                                    {isTotal && Number(formData[d.tot]) > 0 && (
+                                      <span className="px-2.5 h-7 inline-flex items-center rounded-full bg-emerald-50 text-xs font-medium text-emerald-800">
+                                        {Number(formData.stock) > 0
+                                          ? `${formatQty(r3n(Number(formData[d.tot])), formData[d.unit])} ÷ ${formatQty(Number(formData.stock))} boxes = ${r3n(Number(formData[d.qty]))} ${unitWord} per box`
+                                          : 'Enter the no. of boxes to get per box'}
+                                      </span>
+                                    )}
+                                    {!isTotal && (d.chips[formData[d.unit]] || []).map((q) => (
                                       <button key={q} type="button" onClick={() => setFormData((prev) => ({ ...prev, [d.qty]: String(q) }))}
                                         className={`px-2.5 h-7 rounded-full text-xs font-medium border transition-colors ${Number(formData[d.qty]) === q ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-gray-400'}`}>
                                         {q} {unitWord}
                                       </button>
                                     ))}
-                                    {on && (
-                                      <button type="button" onClick={() => setFormData((prev) => ({ ...prev, [d.qty]: '' }))}
+                                    {(isTotal ? Number(formData[d.tot]) > 0 : on) && (
+                                      <button type="button" onClick={() => updateForm({ [d.qty]: '', [d.tot]: '' })}
                                         className="px-2.5 h-7 rounded-full text-xs font-medium text-gray-400 hover:text-red-600">
                                         Clear
                                       </button>
