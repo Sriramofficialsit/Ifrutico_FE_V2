@@ -33,6 +33,7 @@ const TestimonialManager = lazy(() => import("./Pages/TestimonialManager"));
 const Campaigns = lazy(() => import("./Pages/Campaigns"));
 const Coupons = lazy(() => import("./Pages/Coupons"));
 const SecurityCenter = lazy(() => import("./Pages/SecurityCenter"));
+const CardPublic = lazy(() => import("./Pages/CardPublic"));
 
 import { AuthProvider, useAuth } from "./Context/AuthContext";
 import { ThemeProvider } from "./Context/ThemeContext";
@@ -136,6 +137,8 @@ function App() {
           {/* Public Landing Page */}
           <Route path="/" element={<Suspense fallback={<div className="min-h-screen bg-gray-50" />}><LandingMain /></Suspense>} />
           <Route path="/pure-joy" element={<Suspense fallback={<div className="min-h-screen bg-gray-50" />}><PureJoy /></Suspense>} />
+          {/* Public — opened by the QR on a customer's loyalty card */}
+          <Route path="/card/:token" element={<CardPublic />} />
           
           {/* Public — redirect to dashboard if already logged in */}
           <Route

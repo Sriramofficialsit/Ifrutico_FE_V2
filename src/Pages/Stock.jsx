@@ -18,18 +18,22 @@ const BOX_DIMS = [
   { key: 'volume', label: 'Volume', qty: 'vQty', tot: 'vTot', unit: 'vUnit', units: [['ltr', 'ltr'], ['ml', 'ml']], chips: { ltr: [1, 2, 4, 5], ml: [250, 500, 1000] } },
   { key: 'count', label: 'Pieces / Scoops', qty: 'cQty', tot: 'cTot', unit: 'cUnit', units: [['pcs', 'pcs'], ['scoop', 'scoops']], chips: { pcs: [1, 6, 12, 24], scoop: [20, 40, 50, 60] } },
 ];
-// qtyBasis: box contents entered per box, or as the total for all boxes (per box = total / no. of boxes)
+// qtyBasis: box contents entered per box, or as the total for all boxes (per box = total / no. of boxes).
+// Weight is always entered as the overall weight of all boxes.
 const QTY_ENTRY = { qtyBasis: 'box', wTot: '', vTot: '', cTot: '' };
+const isTotalDim = (f, d) => d.key === 'weight' || f.qtyBasis === 'total';
 const EMPTY_BOX = { wQty: '', wUnit: 'kg', vQty: '', vUnit: 'ltr', cQty: '', cUnit: 'pcs', track: 'weight', ...QTY_ENTRY };
 const r3n = (n) => Math.round(n * 1000) / 1000;
 const r6n = (n) => Math.round(n * 1e6) / 1e6;
 // In 'total' mode, recompute the per-box amounts from the totals and the box count (stock)
 const syncTotals = (f) => {
-  if (f.qtyBasis !== 'total') return f;
   const n = Number(f.stock);
   const next = { ...f };
   BOX_DIMS.forEach((d) => {
+    if (!isTotalDim(f, d)) return;
     const t = Number(f[d.tot]);
+    // No box count yet (e.g. editing an out-of-stock product): keep the saved per-box amount until a total is typed
+    if (!(n > 0) && f[d.tot] === '') return;
     next[d.qty] = t > 0 && n > 0 ? String(r6n(t / n)) : '';
   });
   return next;
@@ -326,8 +330,11 @@ export default function Stock() {
         kgPrice: '',
         gstIncluded: !!item.gstIncluded,
         stock: item.stock !== undefined ? String(toPacks(item.stock, item)) : '',
-        ...boxFromItem(item),
-        ...QTY_ENTRY,
+        ...(() => {
+          const b = boxFromItem(item);
+          const n = toPacks(item.stock, item);
+          return { ...b, ...QTY_ENTRY, wTot: Number(b.wQty) > 0 && n > 0 ? String(r6n(Number(b.wQty) * n)) : '' };
+        })(),
       });
     } else {
       setCurrentItem(null);
@@ -357,7 +364,7 @@ export default function Stock() {
     if (prev.qtyBasis === basis) return prev;
     if (basis === 'box') return { ...prev, qtyBasis: 'box' };
     const n = Number(prev.stock);
-    const tots = Object.fromEntries(BOX_DIMS.map((d) => {
+    const tots = Object.fromEntries(BOX_DIMS.filter((d) => d.key !== 'weight').map((d) => {
       const q = Number(prev[d.qty]);
       return [d.tot, q > 0 && n > 0 ? String(r6n(q * n)) : ''];
     }));
@@ -374,7 +381,7 @@ export default function Stock() {
     e.preventDefault();
     
     if (formData.priceBasis === 'kg' && !(boxOf(formData).packWeight > 0)) {
-      toast.error('Enter the box weight to price per kg');
+      toast.error('Enter the total weight and no. of boxes to price per kg');
       return;
     }
     const price = boxPriceOf(formData);
@@ -919,7 +926,7 @@ export default function Stock() {
                           <p className="text-xs text-gray-500 mt-0.5 mb-2">
                             {isTotal
                               ? 'Enter the total for all boxes and the number of boxes — per box = total ÷ no. of boxes.'
-                              : 'Fill in all three for the most accurate stock across Retail, Events (litres) and Stalls (scoops / pcs). Price and stock below are per box.'}
+                              : 'Weight is the total for all boxes (per box = total ÷ boxes in stock). Fill in all three for the most accurate stock across Retail, Events (litres) and Stalls (scoops / pcs). Price and stock below are per box.'}
                           </p>
                           {isTotal && (
                             <div className="mb-2">
@@ -932,13 +939,14 @@ export default function Stock() {
                           <div className="rounded-2xl border border-gray-200 bg-white divide-y divide-gray-100 overflow-hidden">
                             {BOX_DIMS.map((d) => {
                               const on = Number(formData[d.qty]) > 0;
-                              const entered = isTotal ? formData[d.tot] : formData[d.qty];
+                              const rowTotal = isTotalDim(formData, d);
+                              const entered = rowTotal ? formData[d.tot] : formData[d.qty];
                               const tracked = box.track === d.key;
                               const unitWord = formData[d.unit] === 'scoop' ? 'scoops' : formData[d.unit];
                               return (
                                 <div key={d.key} className={`p-3 sm:p-4 transition-colors ${tracked ? 'bg-emerald-50/70' : ''}`}>
                                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                    <span className="text-sm font-semibold text-gray-800">{d.label}</span>
+                                    <span className="text-sm font-semibold text-gray-800">{d.label}{rowTotal && !isTotal ? ' (total, all boxes)' : ''}</span>
                                     {tracked ? (
                                       <span className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full bg-emerald-700 text-white text-xs font-semibold">
                                         <Check size={13} /> Stock tracked in {unitWord}
@@ -952,8 +960,8 @@ export default function Stock() {
                                   </div>
                                   <div className="flex gap-2">
                                     <input type="number" inputMode="decimal" min="0" step={d.key === 'count' && formData.cUnit === 'pcs' ? '1' : '0.001'} value={entered}
-                                      onChange={(e) => updateForm({ [isTotal ? d.tot : d.qty]: e.target.value })}
-                                      placeholder={isTotal ? `Total ${d.label.toLowerCase()}` : `${d.label} per box`} aria-label={isTotal ? `Total ${d.label.toLowerCase()}` : `${d.label} per box`}
+                                      onChange={(e) => updateForm({ [rowTotal ? d.tot : d.qty]: e.target.value })}
+                                      placeholder={rowTotal ? `Total ${d.label.toLowerCase()}` : `${d.label} per box`} aria-label={rowTotal ? `Total ${d.label.toLowerCase()}` : `${d.label} per box`}
                                       className="flex-1 min-w-0 h-12 px-4 rounded-xl border border-gray-200 bg-white text-base font-semibold text-gray-900 placeholder:font-normal placeholder:text-gray-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-all shadow-sm" />
                                     <div role="radiogroup" aria-label={`${d.label} unit`} className="flex shrink-0 h-12 p-1 rounded-xl bg-gray-100">
                                       {d.units.map(([v, lbl]) => (
@@ -966,20 +974,25 @@ export default function Stock() {
                                     </div>
                                   </div>
                                   <div className="mt-2 flex flex-wrap gap-1.5">
-                                    {isTotal && Number(formData[d.tot]) > 0 && (
+                                    {rowTotal && Number(formData[d.tot]) > 0 && (
                                       <span className="px-2.5 h-7 inline-flex items-center rounded-full bg-emerald-50 text-xs font-medium text-emerald-800">
                                         {Number(formData.stock) > 0
                                           ? `${formatQty(r3n(Number(formData[d.tot])), formData[d.unit])} ÷ ${formatQty(Number(formData.stock))} boxes = ${r3n(Number(formData[d.qty]))} ${unitWord} per box`
-                                          : 'Enter the no. of boxes to get per box'}
+                                          : `Enter the no. of boxes${isTotal ? '' : ' (stock below)'} to get per box`}
                                       </span>
                                     )}
-                                    {!isTotal && (d.chips[formData[d.unit]] || []).map((q) => (
+                                    {rowTotal && formData[d.tot] === '' && on && (
+                                      <span className="px-2.5 h-7 inline-flex items-center rounded-full bg-gray-100 text-xs font-medium text-gray-700">
+                                        {r3n(Number(formData[d.qty]))} {unitWord} per box
+                                      </span>
+                                    )}
+                                    {!rowTotal && (d.chips[formData[d.unit]] || []).map((q) => (
                                       <button key={q} type="button" onClick={() => setFormData((prev) => ({ ...prev, [d.qty]: String(q) }))}
                                         className={`px-2.5 h-7 rounded-full text-xs font-medium border transition-colors ${Number(formData[d.qty]) === q ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-gray-400'}`}>
                                         {q} {unitWord}
                                       </button>
                                     ))}
-                                    {(isTotal ? Number(formData[d.tot]) > 0 : on) && (
+                                    {(rowTotal ? Number(formData[d.tot]) > 0 || on : on) && (
                                       <button type="button" onClick={() => updateForm({ [d.qty]: '', [d.tot]: '' })}
                                         className="px-2.5 h-7 rounded-full text-xs font-medium text-gray-400 hover:text-red-600">
                                         Clear
@@ -1018,7 +1031,7 @@ export default function Stock() {
                                   const off = v === 'kg' && !(box.packWeight > 0) && formData.priceBasis !== 'kg';
                                   return (
                                     <button key={v} type="button" role="radio" aria-checked={formData.priceBasis === v} disabled={off}
-                                      title={off ? 'Enter the box weight first' : undefined}
+                                      title={off ? 'Enter the total weight and no. of boxes first' : undefined}
                                       onClick={() => setPriceBasis(v)}
                                       className={`px-2.5 rounded-md text-xs font-semibold transition-colors ${formData.priceBasis === v ? 'bg-white text-emerald-700 shadow-sm' : off ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:text-gray-800'}`}>
                                       {lbl}
@@ -1035,7 +1048,7 @@ export default function Stock() {
                               <p className="mt-1 text-xs text-gray-500">
                                 {box.packWeight > 0
                                   ? (boxPrice > 0 ? `= ${fmt(boxPrice)} per box (${formatQty(r3n(box.packWeight / 1000), 'kg')})` : `Box weight: ${formatQty(r3n(box.packWeight / 1000), 'kg')}`)
-                                  : <span className="text-amber-700">Enter the box weight above to price per kg</span>}
+                                  : <span className="text-amber-700">Enter the total weight and no. of boxes to price per kg</span>}
                               </p>
                             )}
                           </div>

@@ -6,6 +6,7 @@ import { Plus, TicketPercent, X, Pencil, Trash2, Pause, Play, Copy, Search, Mega
 import { apiFetch } from '../utils/api';
 import { offerText } from '../utils/coupon';
 import { BILL_MODES } from '../utils/billModes';
+import LoyaltyCardsPanel from '../Components/LoyaltyCardsPanel';
 
 const inputCls = 'w-full h-11 px-3.5 border border-gray-200 bg-white text-sm outline-none transition-all focus:border-emerald-600';
 const labelCls = 'block text-sm font-medium text-gray-700 mb-1.5';
@@ -339,6 +340,8 @@ export default function Coupons() {
             </div>
           )}
         </div>
+
+        <LoyaltyCardsPanel />
       </div>
 
       {editing && <CouponForm initial={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
