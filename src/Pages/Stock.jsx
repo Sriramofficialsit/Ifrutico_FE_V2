@@ -179,12 +179,14 @@ export default function Stock() {
   const [restockWeight, setRestockWeight] = useState(''); // total weight received
   const [restockWUnit, setRestockWUnit] = useState('kg');
   const openRestock = (item) => { setRestockItem(item); setRestockQty(''); setRestockWeight(''); };
-  // Both are typed by hand. When the product's box has a weight, the weight decides how much stock is added
-  // (boxes vary a little); the box count is only noted. Products without a weight are added by boxes.
+  // Packed products (sold per box) are restocked by a whole number of boxes: each box adds one nominal box to
+  // stock, whatever it weighs today. The total weight is optional and only for reference (box weight drifts over
+  // time). Loose products (price per 1 unit) are added by quantity, or by weight when that converts.
   const byWeightOk = (item) => !!item && canConvert('kg', unitOf(item), item, billingCfg);
+  const isPacked = (item) => !!item && priceQtyOf(item) !== 1;
   const restockUnits = () => {
     if (!restockItem) return 0;
-    if (!byWeightOk(restockItem)) return Number(restockQty) > 0 ? fromPacks(restockQty, restockItem) : 0;
+    if (isPacked(restockItem) || !byWeightOk(restockItem)) return Number(restockQty) > 0 ? fromPacks(restockQty, restockItem) : 0;
     const w = Number(restockWeight);
     const q = w > 0 ? convert(w, restockWUnit, unitOf(restockItem), restockItem, billingCfg) : null;
     if (q === null) return 0;
@@ -192,17 +194,26 @@ export default function Stock() {
   };
   const handleRestock = async (e) => {
     e.preventDefault();
-    const qty = restockUnits();
-    if (!(qty > 0)) {
-      toast.error(byWeightOk(restockItem) ? 'Enter the total weight received' : 'Enter how many boxes to add');
+    const packed = isPacked(restockItem);
+    const boxes = Number(restockQty);
+    if (packed && !(Number.isInteger(boxes) && boxes > 0)) {
+      toast.error('Number of boxes must be a whole number');
       return;
     }
-    const weighed = byWeightOk(restockItem);
-    const added = weighed ? `${formatQty(Number(restockWeight), restockWUnit)}${Number(restockQty) > 0 ? ` (${formatQty(Number(restockQty))} box${Number(restockQty) === 1 ? '' : 'es'})` : ''}` : null;
+    const qty = restockUnits();
+    if (!(qty > 0)) {
+      toast.error(byWeightOk(restockItem) && !packed ? 'Enter the total weight received' : 'Enter how many boxes to add');
+      return;
+    }
+    const w = Number(restockWeight);
+    const added = packed
+      ? `${boxes} box${boxes === 1 ? '' : 'es'}${w > 0 ? ` (${formatQty(w, restockWUnit)})` : ''}`
+      : byWeightOk(restockItem) ? formatQty(w, restockWUnit) : formatStock(qty, restockItem);
     setSubmitting(true);
     try {
-      await apiFetch('/product/restock', { method: 'POST', body: { sku: restockItem.sku, quantity: qty } });
-      toast.success(`Added ${added || formatStock(qty, restockItem)} to ${restockItem.itemName}`);
+      const body = packed ? { sku: restockItem.sku, boxes } : { sku: restockItem.sku, quantity: qty };
+      await apiFetch('/product/restock', { method: 'POST', body });
+      toast.success(`Added ${added} to ${restockItem.itemName}`);
       setRestockItem(null);
       fetchItems(page);
     } catch (err) {
@@ -817,8 +828,9 @@ export default function Stock() {
               <label htmlFor="restock-qty" className="block text-sm font-semibold mb-2 text-gray-700">
                 Number of boxes{byWeightOk(restockItem) ? '' : ` (${stockUnitLabel(restockItem)})`}
               </label>
-              <input id="restock-qty" type="number" min="0" autoFocus inputMode="decimal"
-                step={unitOf(restockItem) === 'pcs' && priceQtyOf(restockItem) === 1 ? '1' : '0.001'}
+              <input id="restock-qty" type="number" min={isPacked(restockItem) ? '1' : '0'} autoFocus
+                inputMode={isPacked(restockItem) ? 'numeric' : 'decimal'}
+                step={isPacked(restockItem) || unitOf(restockItem) === 'pcs' ? '1' : '0.001'}
                 value={restockQty} onChange={(e) => setRestockQty(e.target.value)}
                 className="w-full h-12 px-4 rounded-xl border border-gray-200 focus:border-emerald-500 outline-none" />
             </div>
@@ -835,7 +847,12 @@ export default function Stock() {
                     <option value="g">g</option>
                   </select>
                 </div>
-                <p className="mt-1 text-xs text-gray-500">Stock is added by this weight.</p>
+                <p className="mt-1 text-xs text-gray-500">
+                  {isPacked(restockItem)
+                    ? <>Optional, for reference only: stock is added by the box count{Number.isInteger(Number(restockQty)) && Number(restockQty) > 0 && Number(restockWeight) > 0
+                        ? ` (about ${formatQty(Number(restockWeight) / Number(restockQty), restockWUnit)} per box)` : ''}.</>
+                    : 'Stock is added by this weight.'}
+                </p>
               </div>
             )}
             <button type="submit" disabled={submitting}

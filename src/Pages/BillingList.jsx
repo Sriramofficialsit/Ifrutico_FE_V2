@@ -26,7 +26,7 @@ function TypeChip({ type }) {
 
 // "3 boxes of 2 L", "4 scoops of 75 g", or the plain quantity × price
 const lineDetail = (p, inr) =>
-  p.boxes > 0 ? `${p.boxes} box${p.boxes === 1 ? '' : 'es'} of ${formatQty(p.boxSize)} ${p.boxUnit === 'kg' ? 'kg' : 'L'} (${formatQty(p.quantity, p.unit)})`
+  p.boxes > 0 ? `${p.boxes} box${p.boxes === 1 ? '' : 'es'} of ${formatQty(p.boxSize)} ${p.boxUnit === 'kg' ? 'kg' : 'L'} (${p.totalWeight > 0 ? `${formatQty(p.totalWeight)} kg total, ` : ''}${formatQty(p.quantity, p.unit)} of stock)`
     : p.scoops > 0 ? `${p.scoops} scoop${p.scoops === 1 ? '' : 's'} of ${formatQty(p.scoopGrams)} g (${formatQty(p.quantity, p.unit)})`
     : p.soldQty > 0 && p.soldUnit ? `${formatQty(p.soldQty, p.soldUnit)}${p.soldUnit === 'pcs' ? ' pcs' : ''} (${formatQty(p.quantity, p.unit)}${p.unit === 'pcs' ? ' pcs' : ''} of stock)`
     : `${formatQty(p.quantity, p.unit)} × ${inr(p.price)}${perLabel(p)}`;
@@ -307,7 +307,7 @@ export default function BillingList() {
     const text = buildBillMessage({
       customerName: bill.customerName,
       invoice: bill.invoiceNumber,
-      items: bill.products.map((p) => ({ name: p.itemName, qty: formatQty(p.quantity, p.unit), price: p.price, per: perLabel(p), quantity: p.quantity, unit: p.unit, priceQty: p.priceQty, total: p.total, boxes: p.boxes, boxSize: p.boxSize, boxUnit: p.boxUnit, scoops: p.scoops, scoopGrams: p.scoopGrams, soldQty: p.soldQty, soldUnit: p.soldUnit, discountAmount: p.discountAmount, discountLabel: lineDiscountLabel(p) })),
+      items: bill.products.map((p) => ({ name: p.itemName, qty: formatQty(p.quantity, p.unit), price: p.price, per: perLabel(p), quantity: p.quantity, unit: p.unit, priceQty: p.priceQty, total: p.total, boxes: p.boxes, boxSize: p.boxSize, boxUnit: p.boxUnit, totalWeight: p.totalWeight, scoops: p.scoops, scoopGrams: p.scoopGrams, soldQty: p.soldQty, soldUnit: p.soldUnit, discountAmount: p.discountAmount, discountLabel: lineDiscountLabel(p) })),
       subTotal: bill.subTotal,
       gstAmount: bill.gstAmount,
       total: bill.totalAmount,

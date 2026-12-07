@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Save, X, Plus, IceCreamCone, PartyPopper, Scale, Store } from 'lucide-react';
+import { Save, IceCreamCone, PartyPopper, Scale, Store } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '../utils/api';
-import { DEFAULT_BILLING_CONFIG, fmtLitres } from '../utils/billModes';
+import { DEFAULT_BILLING_CONFIG } from '../utils/billModes';
 import { UNITS } from '../utils/units';
 
 const inputCls = 'w-full h-11 px-4 rounded-lg border border-white/50 bg-white/50 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none transition-all';
@@ -12,7 +12,6 @@ export default function BillingUnitsCard() {
   const [cfg, setCfg] = useState(DEFAULT_BILLING_CONFIG);
   const [scoop, setScoop] = useState(String(DEFAULT_BILLING_CONFIG.scoopGrams));
   const [gpl, setGpl] = useState(String(DEFAULT_BILLING_CONFIG.gramsPerLitre));
-  const [newBox, setNewBox] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -32,19 +31,6 @@ export default function BillingUnitsCard() {
       setTimeout(() => document.getElementById('billing-units')?.scrollIntoView({ behavior: 'smooth' }), 300);
     }
   }, []);
-
-  const addBox = () => {
-    const v = Number(newBox);
-    if (!(v >= 0.1 && v <= 50)) { toast.error('Box size must be 0.1–50 L.'); return; }
-    if (cfg.boxSizes.includes(v)) { setNewBox(''); return; }
-    if (cfg.boxSizes.length >= 12) { toast.error('Up to 12 box sizes.'); return; }
-    setCfg({ ...cfg, boxSizes: [...cfg.boxSizes, v].sort((a, b) => a - b) });
-    setNewBox('');
-  };
-  const removeBox = (v) => {
-    if (cfg.boxSizes.length <= 1) { toast.error('Keep at least one box size.'); return; }
-    setCfg({ ...cfg, boxSizes: cfg.boxSizes.filter((b) => b !== v) });
-  };
 
   const save = async () => {
     const scoopGrams = Number(scoop);
@@ -84,21 +70,8 @@ export default function BillingUnitsCard() {
           <p className="mt-1 text-xs text-gray-500">Default for each stall bill; staff can change it per bill.</p>
         </div>
         <div>
-          <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700 mb-1.5"><PartyPopper size={15} className="text-emerald-700" /> Suggested event box sizes (litres) — any custom size can still be typed at billing</span>
-          <div className="flex flex-wrap gap-1.5 mb-2">
-            {cfg.boxSizes.map((b) => (
-              <span key={b} className="inline-flex items-center gap-1 pl-3 pr-1 h-8 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold">
-                {fmtLitres(b)}
-                <button type="button" onClick={() => removeBox(b)} aria-label={`Remove ${fmtLitres(b)}`} className="p-1 rounded-full hover:bg-emerald-100"><X size={13} /></button>
-              </span>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <input type="number" min="0.1" max="50" step="0.1" placeholder="e.g. 4" value={newBox}
-              onChange={(e) => setNewBox(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addBox(); } }}
-              aria-label="New box size in litres" className={inputCls} />
-            <button type="button" onClick={addBox} className="shrink-0 h-11 px-3 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 flex items-center gap-1 text-sm font-medium"><Plus size={16} /> Add</button>
-          </div>
+          <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700 mb-1.5"><PartyPopper size={15} className="text-emerald-700" /> Event boxes</span>
+          <p className="text-xs text-gray-500">Events bill whole boxes of each product's own box (e.g. 4 L), set on the Stock page. Staff enter the number of boxes and the actual total weight.</p>
         </div>
         <div>
           <label htmlFor="cfg-gpl" className="flex items-center gap-1.5 text-sm font-medium text-gray-700 mb-1.5"><Scale size={15} className="text-emerald-700" /> Weight of 1 litre (g)</label>

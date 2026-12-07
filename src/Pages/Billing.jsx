@@ -12,24 +12,11 @@ import { printReceipt } from '../utils/receipt';
 import { NavLink, Link } from 'react-router-dom';
 import {
   BILL_MODES, BILL_MODE_LIST, DEFAULT_BILLING_CONFIG, canSellIn, stallUnits, stallUnitOf, stallCountField, lineQuantity, lineCountLabel,
-  retailUnits, retailStartUnit, sellUnitOf, STOCK_DUST, stockIn, pricePer, convert, fmtLitres, fmtBox, eventUnits, eventUnitOf, hasOwnScoop, ownScoopGrams,
+  retailUnits, retailStartUnit, sellUnitOf, STOCK_DUST, stockIn, pricePer, convert, fmtBox, eventBox, hasOwnScoop, ownScoopGrams,
 } from '../utils/billModes';
 
 const UNIT_WORD = { pcs: 'pcs', scoop: 'scoops', g: 'g', kg: 'kg', ml: 'ml', ltr: 'ltr' };
 const PER_WORD = { pcs: 'pc', scoop: 'scoop', g: 'g', kg: 'kg', ml: 'ml', ltr: 'ltr' };
-
-// Events: litre sizes typed in by hand are remembered on this device and offered next to the configured sizes
-const CUSTOM_BOX_KEY = 'ifrutico.customBoxSizes';
-const MIN_LITRES = 0.1;
-const readCustomBoxes = () => {
-  try {
-    const v = JSON.parse(localStorage.getItem(CUSTOM_BOX_KEY) || '[]');
-    return Array.isArray(v) ? v.map(Number).filter((n) => n >= MIN_LITRES && n <= 50).slice(0, 6) : [];
-  } catch { return []; }
-};
-const saveCustomBoxes = (list) => {
-  try { localStorage.setItem(CUSTOM_BOX_KEY, JSON.stringify(list)); } catch { /* storage unavailable: suggestions just aren't remembered */ }
-};
 
 // Keep decimals tidy (0.1 + 0.2 -> 0.3) for quantities in kg/ltr and for money
 const round3 = (n) => Number(Number(n).toFixed(3));
@@ -102,6 +89,9 @@ function useLayoutWidth() {
 }
 // Bigger hit areas on touch screens (phones, tablets, touch POS terminals)
 const TAP_SQ = '[@media(pointer:coarse)]:w-10 [@media(pointer:coarse)]:h-10';
+// Events order line: one height for every field in the Box size / No. of boxes / Total weight row
+const EV_H = 'h-9 [@media(pointer:coarse)]:h-10';
+const EV_FIELD = `${EV_H} w-full flex items-center border border-gray-200 rounded-lg text-sm overflow-hidden`;
 const TAP_H = '[@media(pointer:coarse)]:h-9';
 
 // 1 Products -> 2 Customer -> 3 Done
@@ -173,8 +163,6 @@ export default function Billing({ mode = 'retail' }) {
   // (config is declared just below; these run only after render starts)
   const countFieldOf = (b) => (mode === 'event' ? 'boxes' : mode === 'stall' ? stallCountField(b, config) : 'qty');
   const countWordOf = (line) => (mode === 'event' ? 'box' : stallUnitOf(line, config) === 'pcs' ? 'piece' : 'scoop');
-  const [customBoxes, setCustomBoxes] = useState(readCustomBoxes);
-  const [customBoxInput, setCustomBoxInput] = useState({}); // productId -> box size (L or kg) being typed
   const [config, setConfig] = useState(DEFAULT_BILLING_CONFIG);
   const [scoopInput, setScoopInput] = useState(''); // '' = use the configured scoop size
   const canAutofill = user?.role === 'admin'; // saved-customer suggestions are admin-only
@@ -304,16 +292,6 @@ export default function Billing({ mode = 'retail' }) {
   const scoopError = mode !== 'stall' || scoopInput === '' ? null
     : !(Number(scoopInput) >= 10 && Number(scoopInput) <= 1000) ? 'Scoop size must be 10–1000 g.' : null;
   const scoopGrams = mode === 'stall' && scoopInput !== '' && !scoopError ? Number(scoopInput) : config.scoopGrams;
-  // Suggested box sizes: the central ones plus sizes typed on this device
-  const boxSuggestions = [...new Set([...config.boxSizes, ...customBoxes])].sort((a, b) => a - b);
-  // Box a new Events line starts with: 1 L / 1 kg if it fits, else the biggest suggested size that fits, else whatever is left
-  const defaultBox = (p, unit = eventUnits(p, config)[0] || 'ltr') => {
-    const left = stockIn(unit, p, config);
-    if (left >= 1 && boxSuggestions.includes(1)) return 1;
-    const fits = boxSuggestions.filter((sz) => sz <= left);
-    return fits.length ? fits[fits.length - 1] : Math.max(MIN_LITRES, Math.floor(left * 100) / 100);
-  };
-
   // Every line stores what was sold (retail qty + unit, box size + boxes, scoops or pieces);
   // the stock quantity and price always follow from the shared conversion engine (same maths as the server)
   const withQty = (b, sg = scoopGrams) => {
@@ -332,13 +310,13 @@ export default function Billing({ mode = 'retail' }) {
   };
   const newStallLine = (p) => ({ item: p, stallUnit: stallUnits(p, config)[0] });
   const isOut = (p) =>
-    mode === 'event' ? !eventUnits(p, config).some((u) => stockIn(u, p, config) >= MIN_LITRES)
+    mode === 'event' ? maxCount({ item: p, boxes: 1 }) < 1
       : mode === 'stall' ? maxCount(newStallLine(p)) < 1
       : p.stock <= 0;
   const stockLeft = (p, line) => {
     if (mode === 'event') {
-      const u = line ? eventUnitOf(line, config) : eventUnits(p, config)[0] || 'ltr';
-      return fmtBox(Math.floor(stockIn(u, p, config) * 10) / 10, u);
+      const n = maxCount(line || { item: p, boxes: 1 });
+      return `${n} box${n === 1 ? '' : 'es'}`;
     }
     if (mode === 'stall') {
       const l = line || newStallLine(p);
@@ -355,9 +333,9 @@ export default function Billing({ mode = 'retail' }) {
       : (pricePer('g', p, config) || 0) * scoopGrams;
   const priceLabel = (p) => {
     if (mode === 'event') {
-      const [u, alt] = eventUnits(p, config);
-      return <>{inr(pricePer(u, p, config))}<span className="text-xs font-normal text-gray-500">/{u === 'kg' ? 'kg' : 'L'}</span>
-        {alt && <span className="block text-[11px] font-medium text-gray-400">{inr(pricePer(alt, p, config))}/{alt === 'kg' ? 'kg' : 'L'}</span>}</>;
+      const box = eventBox(p, config);
+      return <>{inr(p.price)}<span className="text-xs font-normal text-gray-500">/box</span>
+        {box && <span className="block text-[11px] font-medium text-gray-400">{fmtBox(box.size, box.unit)} box</span>}</>;
     }
     if (mode === 'stall') {
       const u = stallUnits(p, config)[0];
@@ -380,8 +358,7 @@ export default function Billing({ mode = 'retail' }) {
 
   const addItem = (product) => {
     if (!isRetail) {
-      const boxUnit = eventUnits(product, config)[0] || 'ltr';
-      const line = mode === 'event' ? { item: product, boxUnit, boxSize: defaultBox(product, boxUnit), boxes: 1 } : { ...newStallLine(product), [stallCountField(newStallLine(product), config)]: 1 };
+      const line = mode === 'event' ? { item: product, boxes: 1, weight: '' } : { ...newStallLine(product), [stallCountField(newStallLine(product), config)]: 1 };
       if (isOut(product)) { toast.error(`Not enough ${product.itemName} left for one ${countWordOf(line)}.`); return; }
       if (billItems.some((b) => b.item._id === product._id)) { changeQuantity(product._id, 1); return; }
       setBillItems([...billItems, line]);
@@ -505,51 +482,13 @@ export default function Billing({ mode = 'retail' }) {
     }));
   };
 
-  // Events: a hand-typed box size (L or kg) for one line; remembered as a suggestion on this device
-  const applyCustomBox = (id) => {
-    const v = Math.round(Number(customBoxInput[id]) * 100) / 100;
-    const b = billItems.find((x) => x.item._id === id);
-    if (!(v >= MIN_LITRES && v <= 50)) { toast.error(`Box size must be 0.1–50 ${b && eventUnitOf(b, config) === 'kg' ? 'kg' : 'L'}.`); return; }
-    if (!setBoxSize(id, v)) return;
-    setCustomBoxInput((m) => ({ ...m, [id]: undefined }));
-    if (!boxSuggestions.includes(v)) {
-      const next = [v, ...customBoxes.filter((c) => c !== v)].slice(0, 6);
-      setCustomBoxes(next);
-      saveCustomBoxes(next);
-    }
-  };
-  const forgetCustomBoxes = () => {
-    setCustomBoxes([]);
-    saveCustomBoxes([]);
-  };
-
-  // Events: switch a line to another box size, keeping the box count within stock. Returns false if it doesn't fit.
-  const setBoxSize = (id, size) => {
-    const b = billItems.find((x) => x.item._id === id);
-    if (b && maxCount({ ...b, boxSize: size }) < 1) { toast.error(`Not enough ${b.item.itemName} for a ${fmtBox(size, eventUnitOf(b, config))} box.`); return false; }
-    setBillItems(
-      billItems.map((b) => {
-        if (b.item._id !== id) return b;
-        const next = { ...b, boxSize: size };
-        const max = maxCount(next);
-        if (Number(next.boxes) > max) { toast(`Reduced to ${max} box${max === 1 ? '' : 'es'} (stock limit).`); next.boxes = max; }
-        return next;
-      })
-    );
-    return true;
-  };
-
-  // Events: switch a line between litre and kg boxes (same box size if it fits, else a size that does)
-  const setBoxUnit = (id, u) => {
-    setBillItems(billItems.map((b) => {
-      if (b.item._id !== id) return b;
-      let next = { ...b, boxUnit: u };
-      if (maxCount(next) < 1) next = { ...next, boxSize: defaultBox(b.item, u) };
-      if (maxCount(next) < 1) { toast.error(`Not enough ${b.item.itemName} for a ${u === 'kg' ? 'kg' : 'litre'} box.`); return b; }
-      const max = maxCount(next);
-      if (Number(next.boxes) > max) { toast(`Reduced to ${max} box${max === 1 ? '' : 'es'} (stock limit).`); next.boxes = max; }
-      return next;
-    }));
+  // Events: actual total weight handed over for a line (kg, typed by hand; for the record — box weights drift)
+  const setLineWeight = (id, raw) =>
+    setBillItems(billItems.map((b) => (b.item._id === id ? { ...b, weight: raw } : b)));
+  const weightError = (b) => {
+    if (mode !== 'event' || (b.weight ?? '') === '') return null;
+    const v = Number(b.weight);
+    return v > 0 && v <= 100000 ? null : 'Enter a valid weight.';
   };
 
   const removeItem = (id) => setBillItems(billItems.filter((b) => b.item._id !== id));
@@ -613,9 +552,11 @@ export default function Billing({ mode = 'retail' }) {
   };
   const removeCoupon = () => { setCoupon(null); setCouponInput(''); };
   const hasInclusive = lines.some((b) => b.item.gstIncluded);
-  const eventTotal = (u) => (mode === 'event' ? lines.reduce((s, b) => s + (eventUnitOf(b, config) === u ? (Number(b.boxSize) || 0) * (Number(b.boxes) || 0) : 0), 0) : 0);
-  const totalLitres = eventTotal('ltr');
-  const totalKg = eventTotal('kg');
+  const eventTotal = (u) => (mode === 'event' ? lines.reduce((s, b) => { const box = eventBox(b.item, config); return s + (box?.unit === u ? box.size * (Number(b.boxes) || 0) : 0); }, 0) : 0);
+  const totalLitres = round3(eventTotal('ltr'));
+  const totalKg = round3(eventTotal('kg'));
+  const totalBoxes = mode === 'event' ? lines.reduce((s, b) => s + (Number(b.boxes) || 0), 0) : 0;
+  const totalWeight = mode === 'event' ? round3(lines.reduce((s, b) => s + (Number(b.weight) > 0 ? Number(b.weight) : 0), 0)) : 0;
   const totalScoops = mode === 'stall' ? lines.reduce((s, b) => s + (stallUnitOf(b, config) === 'pcs' ? 0 : Number(b.scoops) || 0), 0) : 0;
   const totalPieces = mode === 'stall' ? lines.reduce((s, b) => s + (stallUnitOf(b, config) === 'pcs' ? Number(b.pieces) || 0 : 0), 0) : 0;
 
@@ -639,6 +580,8 @@ export default function Billing({ mode = 'retail' }) {
     if (billItems.length === 0) { toast.error('Add at least one product.'); return; }
     if (lines.some((b) => !(Number(b.quantity) > 0))) { toast.error(isRetail ? 'Enter a quantity greater than 0 for every product.' : (mode === 'event' ? 'Enter at least 1 box for every product.' : 'Enter at least 1 scoop or piece for every product.')); return; }
     if (scoopError) { toast.error(scoopError); return; }
+    const badWeight = lines.find((b) => weightError(b));
+    if (badWeight) { toast.error(`${badWeight.item.itemName}: total weight must be a number above 0 (kg).`); return; }
     const over = lines.find((b) => b.quantity > Number(b.item.stock) + STOCK_DUST);
     if (over) { toast.error(`Only ${stockLeft(over.item, over)} of ${over.item.itemName} available.`); return; }
     if (firstLineDiscError >= 0) { toast.error(`${lines[firstLineDiscError].item.itemName} discount: ${lineDiscountErrorOf[firstLineDiscError]}`); return; }
@@ -665,7 +608,7 @@ export default function Billing({ mode = 'retail' }) {
         paymentMethod,
         billType: mode,
         products: pricedLines.map((b) => ({
-          ...(mode === 'event' ? { productId: b.item._id, boxSize: Number(b.boxSize), boxes: Number(b.boxes), boxUnit: eventUnitOf(b, config) }
+          ...(mode === 'event' ? { productId: b.item._id, boxes: Number(b.boxes), ...(Number(b.weight) > 0 ? { totalWeight: round3(Number(b.weight)) } : {}) }
             : mode === 'stall' ? (stallUnitOf(b, config) === 'pcs' ? { productId: b.item._id, pieces: Number(b.pieces) } : { productId: b.item._id, scoops: Number(b.scoops) })
             : { productId: b.item._id, quantity: Number(b.qty), ...(sellUnitOf(b) !== unitOf(b.item) ? { sellUnit: sellUnitOf(b) } : {}) }),
           ...(b.discount ? { discountType: b.discount.type, discountValue: b.discount.value } : {}),
@@ -699,7 +642,7 @@ export default function Billing({ mode = 'retail' }) {
         createdAt: res.data?.createdAt || new Date().toISOString(),
         billType: mode,
         items: pricedLines.map((b, i) => ({ name: b.item.itemName, qty: lineCountLabel(mode, b, config) + (mode === 'stall' && stallUnitOf(b, config) !== 'pcs' && lineScoopGrams(b.item) > 0 ? ` (${lineScoopGrams(b.item)} g)` : ''),
-          ...(mode === 'event' ? { boxes: Number(b.boxes), boxSize: Number(b.boxSize), boxUnit: eventUnitOf(b, config) } : {}),
+          ...(mode === 'event' ? { boxes: Number(b.boxes), boxSize: eventBox(b.item, config)?.size, boxUnit: eventBox(b.item, config)?.unit, ...(Number(b.weight) > 0 ? { totalWeight: round3(Number(b.weight)) } : {}) } : {}),
           ...(mode === 'stall' && stallUnitOf(b, config) !== 'pcs' ? { scoops: Number(b.scoops), scoopGrams: lineScoopGrams(b.item) } : {}),
           ...(mode === 'stall' && stallUnitOf(b, config) === 'pcs' ? { soldQty: Number(b.pieces), soldUnit: 'pcs' } : {}),
           ...(isRetail && sellUnitOf(b) !== unitOf(b.item) ? { soldQty: Number(b.qty), soldUnit: sellUnitOf(b) } : {}),
@@ -770,7 +713,7 @@ export default function Billing({ mode = 'retail' }) {
             </h1>
             <p className="text-sm text-gray-500">
               {modeInfo.blurb}
-              {mode === 'event' && <> · Suggested {config.boxSizes.map(fmtLitres).join(', ')} (or kg) or any custom size</>}
+              {mode === 'event' && <> · Box size comes from the product; enter the number of boxes and the actual total weight</>}
               {mode === 'stall' && <> · {scoopGrams} g per scoop · pcs items by the piece</>}
               {!isRetail && user?.role === 'admin' && <> · <Link to="/settings#billing-units" className="font-medium text-emerald-700 hover:underline">Change units</Link></>}
             </p>
@@ -903,13 +846,14 @@ export default function Billing({ mode = 'retail' }) {
                   aria-label="Order"
                   {...(!wide && orderOpen ? { role: 'dialog', 'aria-modal': true } : {})}
                   className={wide
-                    ? 'bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col'
+                    // Pinned under the top bar while the product grid scrolls; the order scrolls inside it
+                    ? 'sticky top-20 sm:top-[5.5rem] md:top-24 max-h-[calc(100dvh-8.5rem)] sm:max-h-[calc(100dvh-9.5rem)] md:max-h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col'
                     : orderOpen
                       ? 'bill-sheet fixed z-[46] inset-x-0 bottom-0 max-h-[90dvh] rounded-t-3xl sm:inset-x-auto sm:right-0 sm:top-0 sm:bottom-0 sm:max-h-none sm:w-[min(440px,100%)] sm:rounded-none sm:rounded-l-3xl bg-white shadow-2xl flex flex-col overflow-y-auto overscroll-contain'
                       : 'hidden'}
                 >
                   {!wide && <div className="sm:hidden flex justify-center pt-2 pb-1 bg-gray-900"><span className="w-10 h-1 rounded-full bg-white/30" /></div>}
-                  <div className={`sticky ${wide ? 'top-14 sm:top-16 md:top-20 rounded-t-2xl' : 'top-0'} z-10 px-4 sm:px-5 py-3 bg-gray-900 text-white flex items-center justify-between gap-2`}>
+                  <div className={`sticky top-0 ${wide ? 'rounded-t-2xl' : ''} z-10 px-4 sm:px-5 py-3 bg-gray-900 text-white flex items-center justify-between gap-2`}>
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ShoppingBag size={20} />
                       <h2 className="text-lg font-semibold">Order</h2>
@@ -936,7 +880,7 @@ export default function Billing({ mode = 'retail' }) {
                       <div className="py-8 text-center">
                         <div className="w-12 h-12 mx-auto rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center"><ShoppingBag size={22} /></div>
                         <p className="mt-3 font-medium text-gray-700">No items yet</p>
-                        <p className="text-sm text-gray-500">{mode === 'event' ? 'Tap a flavour, pick a box size in L or kg, then the number of boxes.' : mode === 'stall' ? 'Tap a flavour to add a scoop or piece; tap again for more.' : 'Tap a product to add it, then set the quantity and unit.'}</p>
+                        <p className="text-sm text-gray-500">{mode === 'event' ? 'Tap a flavour, enter the number of boxes, then the actual total weight.' : mode === 'stall' ? 'Tap a flavour to add a scoop or piece; tap again for more.' : 'Tap a product to add it, then set the quantity and unit.'}</p>
                       </div>
                     ) : (
                       <ul className="divide-y divide-gray-100">
@@ -944,7 +888,7 @@ export default function Billing({ mode = 'retail' }) {
                           const id = bi.item._id;
                           const over = bi.quantity > Number(bi.item.stock) + STOCK_DUST;
                           const discShown = bi.discOpen || (bi.discInput ?? '') !== '';
-                          const sizes = [...new Set([...boxSuggestions, Number(bi.boxSize)])].sort((a, b) => a - b);
+                          const box = mode === 'event' ? eventBox(bi.item, config) : null;
                           return (
                             <li key={id} className="py-2.5 bill-rise">
                               {/* Row 1: name + amount */}
@@ -960,45 +904,65 @@ export default function Billing({ mode = 'retail' }) {
                               </div>
                               {/* Row 2: rate + stock it uses */}
                               <div className={`mt-0.5 text-[11px] truncate ${over ? 'text-red-600 font-medium' : 'text-gray-500'}`}>
-                                {mode === 'event' ? <>{inr(pricePer(eventUnitOf(bi, config), bi.item, config))}/{eventUnitOf(bi, config) === 'kg' ? 'kg' : 'L'} · {fmtBox((Number(bi.boxSize) || 0) * (Number(bi.boxes) || 0), eventUnitOf(bi, config))}</>
+                                {mode === 'event' ? <>{inr(bi.item.price)} per box · {over ? 'only ' : ''}{stockLeft(bi.item, bi)} in stock{Number(bi.weight) > 0 && Number(bi.boxes) > 0 && <> · ≈{formatQty(round3(Number(bi.weight) / Number(bi.boxes)))} kg per box</>}</>
                                   : mode === 'stall' ? <>{inr(stallPrice(bi.item, stallUnitOf(bi, config)))}/{PER_WORD[stallUnitOf(bi, config)]}</>
                                   : sellUnitOf(bi) !== unitOf(bi.item) ? <>{inr(pricePer(sellUnitOf(bi), bi.item, config))}/{PER_WORD[sellUnitOf(bi)]} · ₹{bi.item.price}{perLabel(bi.item) || '/pc'}</>
                                   : <>₹{bi.item.price}{perLabel(bi.item)}</>}
-                                {(!isRetail || sellUnitOf(bi) !== unitOf(bi.item) || over) && (
+                                {mode !== 'event' && (!isRetail || sellUnitOf(bi) !== unitOf(bi.item) || over) && (
                                   <> · {over ? 'only ' : 'uses '}{formatQty(over ? bi.item.stock : bi.quantity, unitOf(bi.item))}{unitOf(bi.item) === 'pcs' ? ' pcs' : ''}{over ? ' in stock' : ` of ${formatQty(bi.item.stock, unitOf(bi.item))}${unitOf(bi.item) === 'pcs' ? ' pcs' : ''}`}</>
                                 )}
                               </div>
-                              {/* Row 3: [box size] stepper · discount · remove */}
+                              {/* Events row 3: Box size (from product) · No. of boxes · Total weight · actions, in aligned columns */}
+                              {mode === 'event' ? (
+                                <div className="mt-2 grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_auto] items-end gap-2">
+                                  <div className="min-w-0">
+                                    <span className="block mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">Box size</span>
+                                    <div title="Box size from the product" className={`${EV_FIELD} justify-center bg-gray-50 text-gray-700 font-semibold`}>
+                                      {box ? fmtBox(box.size, box.unit) : '—'}
+                                    </div>
+                                  </div>
+                                  <div className="min-w-0">
+                                    <label htmlFor={`boxes-${id}`} className="block mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">No. of boxes</label>
+                                    <div className={`${EV_FIELD} justify-between px-0.5 bg-white`}>
+                                      <button type="button" onClick={() => changeQuantity(id, -1)} aria-label={`Decrease ${bi.item.itemName}`}
+                                        className="w-7 h-7 shrink-0 rounded-md hover:bg-gray-100 flex items-center justify-center text-gray-600">
+                                        <Minus size={14} />
+                                      </button>
+                                      <input id={`boxes-${id}`} type="number" inputMode="numeric" min="0" step="1"
+                                        value={bi.boxes} onChange={(e) => setQuantity(id, e.target.value)}
+                                        aria-label={`Number of boxes of ${bi.item.itemName}`}
+                                        className="w-full min-w-0 h-full text-center font-semibold text-sm text-gray-900 bg-transparent !border-0 !shadow-none outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                                      <button type="button" onClick={() => changeQuantity(id, 1)} aria-label={`Increase ${bi.item.itemName}`}
+                                        className="w-7 h-7 shrink-0 rounded-md hover:bg-gray-100 flex items-center justify-center text-gray-600">
+                                        <Plus size={14} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="min-w-0">
+                                    <label htmlFor={`weight-${id}`} className="block mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">Total weight</label>
+                                    <div className={`${EV_FIELD} bg-white ${weightError(bi) ? '!border-red-400' : ''} focus-within:border-emerald-500`}>
+                                      <input id={`weight-${id}`} type="number" inputMode="decimal" min="0" step="0.001"
+                                        value={bi.weight ?? ''} onChange={(e) => setLineWeight(id, e.target.value)}
+                                        aria-invalid={!!weightError(bi)}
+                                        className="w-full min-w-0 h-full pl-2 text-right font-semibold text-sm text-gray-900 bg-transparent !border-0 !shadow-none outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                                      <span className="shrink-0 pl-1 pr-2 text-xs text-gray-400">kg</span>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-0.5">
+                                    <button type="button" onClick={() => setLineDiscount(id, discShown ? { discInput: '', discOpen: false } : { discOpen: true })}
+                                      aria-label={discShown ? `Remove discount on ${bi.item.itemName}` : `Add discount on ${bi.item.itemName}`} aria-pressed={discShown}
+                                      title={discShown ? 'Remove item discount' : 'Item discount'}
+                                      className={`w-8 ${EV_H} rounded-lg flex items-center justify-center transition-colors ${discShown ? 'bg-emerald-50 text-emerald-700' : 'text-gray-400 hover:text-emerald-700 hover:bg-emerald-50'}`}>
+                                      <Tag size={15} />
+                                    </button>
+                                    <button type="button" onClick={() => removeItem(id)} aria-label={`Remove ${bi.item.itemName}`} title="Remove"
+                                      className={`w-8 ${EV_H} rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50`}>
+                                      <Trash2 size={15} />
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
                               <div className="mt-1.5 flex items-center gap-1.5">
-                                {mode === 'event' && (customBoxInput[id] !== undefined ? (
-                                  <form onSubmit={(e) => { e.preventDefault(); applyCustomBox(id); }} className="shrink-0 flex items-center h-8 [@media(pointer:coarse)]:h-10 border border-gray-900 rounded-lg overflow-hidden">
-                                    <input type="number" inputMode="decimal" min={MIN_LITRES} max="50" step="0.05" placeholder={eventUnitOf(bi, config) === 'kg' ? 'kg' : 'L'} autoFocus
-                                      value={customBoxInput[id]} onChange={(e) => setCustomBoxInput((m) => ({ ...m, [id]: e.target.value }))}
-                                      onKeyDown={(e) => e.key === 'Escape' && setCustomBoxInput((m) => ({ ...m, [id]: undefined }))}
-                                      aria-label={`Custom box size in ${eventUnitOf(bi, config) === 'kg' ? 'kg' : 'litres'} for ${bi.item.itemName}`}
-                                      className="w-12 h-full px-2 text-xs font-semibold bg-transparent !border-0 !shadow-none outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
-                                    <button type="submit" aria-label="Use this size" className="h-full px-2 bg-gray-900 text-white"><Check size={13} /></button>
-                                  </form>
-                                ) : (
-                                  <select value={String(Number(bi.boxSize))} aria-label={`Box size for ${bi.item.itemName}`}
-                                    onChange={(e) => {
-                                      const v = e.target.value;
-                                      if (v === 'custom') setCustomBoxInput((m) => ({ ...m, [id]: '' }));
-                                      else if (v === 'forget') forgetCustomBoxes();
-                                      else setBoxSize(id, Number(v));
-                                    }}
-                                    className="shrink-0 h-8 [@media(pointer:coarse)]:h-10 pl-2 pr-1 text-xs font-semibold text-gray-800 bg-white border border-gray-200 rounded-lg outline-none cursor-pointer">
-                                    {sizes.map((sz) => <option key={sz} value={String(sz)}>{fmtBox(sz, eventUnitOf(bi, config))} box</option>)}
-                                    <option value="custom">Custom size…</option>
-                                    {customBoxes.length > 0 && <option value="forget">Forget custom sizes</option>}
-                                  </select>
-                                ))}
-                                {mode === 'event' && eventUnits(bi.item, config).length > 1 && (
-                                  <select value={eventUnitOf(bi, config)} onChange={(e) => setBoxUnit(id, e.target.value)} aria-label={`Litres or kg for ${bi.item.itemName}`}
-                                    className="shrink-0 h-8 [@media(pointer:coarse)]:h-10 pl-2 pr-1 text-xs font-semibold text-gray-800 bg-white border border-gray-200 rounded-lg outline-none cursor-pointer">
-                                    {eventUnits(bi.item, config).map((u) => <option key={u} value={u}>{u === 'kg' ? 'kg' : 'L'}</option>)}
-                                  </select>
-                                )}
                                 <div className="flex items-center border border-gray-200 rounded-full p-0.5 shrink-0">
                                   <button type="button" onClick={() => changeQuantity(id, -1)} aria-label={`Decrease ${bi.item.itemName}`}
                                     className={`w-7 h-7 ${TAP_SQ} shrink-0 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-600`}>
@@ -1044,6 +1008,7 @@ export default function Billing({ mode = 'retail' }) {
                                   <Trash2 size={15} />
                                 </button>
                               </div>
+                              )}
                               {/* Optional row: item discount */}
                               {discShown && (
                                 <div className="mt-1.5 flex items-center gap-1.5">
@@ -1161,7 +1126,7 @@ export default function Billing({ mode = 'retail' }) {
                           <div className="flex justify-between text-gray-500">
                             <span>{mode === 'event' ? 'Total' : 'Quantity'}</span>
                             <span className="font-medium text-gray-900">
-                              {mode === 'event' ? [(totalLitres > 0 || !(totalKg > 0)) && `${formatQty(totalLitres)} L`, totalKg > 0 && `${formatQty(totalKg)} kg`].filter(Boolean).join(' · ') : [totalScoops > 0 && `${totalScoops} scoop${totalScoops === 1 ? '' : 's'}`, totalPieces > 0 && `${totalPieces} pcs`].filter(Boolean).join(' · ')}
+                              {mode === 'event' ? [`${totalBoxes} box${totalBoxes === 1 ? '' : 'es'}`, totalLitres > 0 && `${formatQty(totalLitres)} L`, totalKg > 0 && `${formatQty(totalKg)} kg`, totalWeight > 0 && `${formatQty(totalWeight)} kg weighed`].filter(Boolean).join(' · ') : [totalScoops > 0 && `${totalScoops} scoop${totalScoops === 1 ? '' : 's'}`, totalPieces > 0 && `${totalPieces} pcs`].filter(Boolean).join(' · ')}
                             </span>
                           </div>
                         )}
