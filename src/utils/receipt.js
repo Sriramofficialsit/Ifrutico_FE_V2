@@ -64,7 +64,7 @@ const words = (amount) => {
 // One printed line: { name, qty, rate, amount, note }
 const lineOf = (p) => {
   const total = Number(p.total) || 0;
-  if (p.boxes > 0) return { qty: `${p.boxes}×${num(p.boxSize)}L`, rate: total / p.boxes, note: `${p.boxes} box${p.boxes === 1 ? '' : 'es'} of ${num(p.boxSize)} L` };
+  if (p.boxes > 0) return { qty: `${p.boxes}×${num(p.boxSize)}${p.boxUnit === 'kg' ? 'kg' : 'L'}`, rate: total / p.boxes, note: `${p.boxes} box${p.boxes === 1 ? '' : 'es'} of ${num(p.boxSize)} ${p.boxUnit === 'kg' ? 'kg' : 'L'}` };
   if (p.scoops > 0) return { qty: `${p.scoops}`, rate: total / p.scoops, note: `${p.scoops} scoop${p.scoops === 1 ? '' : 's'} × ${num(p.scoopGrams)} g` };
   if (p.soldQty > 0 && p.soldUnit) return { qty: p.soldUnit === 'pcs' ? num(p.soldQty) : `${num(p.soldQty)}${p.soldUnit === 'ltr' ? 'L' : p.soldUnit}`, rate: total / p.soldQty, note: p.soldUnit === 'pcs' ? '' : `₹${money(total / p.soldQty)} / ${p.soldUnit}` };
   let unit = p.unit || 'pcs';
@@ -76,7 +76,7 @@ const lineOf = (p) => {
 
 /**
  * bill: { invoice, date, customerName, mobile, customerGst, billedBy, billType, paymentMethod,
- *         items: [{ name, quantity, unit, price, priceQty, total, boxes, boxSize, scoops, scoopGrams, gstIncluded }],
+ *         items: [{ name, quantity, unit, price, priceQty, total, boxes, boxSize, boxUnit, scoops, scoopGrams, gstIncluded }],
  *                  discountAmount, discountLabel (per-line discount) }],
  *         gross, itemDiscountAmount, discountLabel, discountAmount, subTotal, gstAmount, total }
  * shop: settings ({ shopName, address, phoneNumber, gstNumber, openingHours })

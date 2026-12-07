@@ -1,4 +1,4 @@
-// The three billing screens. All of them sell from the same inventory: Events (litre boxes) and Stalls (scoops)
+// The three billing screens. All of them sell from the same inventory: Events (litre or kg boxes) and Stalls (scoops)
 // are converted into the product's own stock unit before stock is checked or deducted.
 // Conversions KEEP IN SYNC with BE/utils/billUnits.js (the server recomputes them; this is only the preview).
 import { Store, PartyPopper, IceCreamCone } from 'lucide-react';
@@ -19,7 +19,7 @@ export const BILL_MODES = {
     label: 'Events & Functions',
     short: 'Events',
     title: 'Events & Functions',
-    blurb: 'Bulk orders billed by the litre — any size',
+    blurb: 'Bulk orders billed by the litre or kg — any size',
     icon: PartyPopper,
   },
   stall: {
@@ -32,6 +32,10 @@ export const BILL_MODES = {
   },
 };
 export const BILL_MODE_LIST = Object.values(BILL_MODES);
+
+// Stock left below this (in the product's unit) can't be sold at 3 decimals; the server snaps it to 0 and lets a sale
+// take up to this much more than is recorded. KEEP IN SYNC with BE/utils/stockOps.js DUST.
+export const STOCK_DUST = 0.0005;
 
 export const DEFAULT_BILLING_CONFIG = { scoopGrams: 75, boxSizes: [0.5, 1, 2, 5], gramsPerLitre: 1000, retailUnit: '' };
 
@@ -103,15 +107,25 @@ export const SELL_UNITS = ['pcs', 'scoop', 'g', 'kg', 'ml', 'ltr'];
 export const retailUnits = (p, cfg) => [unitOf(p), ...SELL_UNITS.filter((u) => u !== unitOf(p) && canConvert(u, unitOf(p), p, cfg))];
 
 export const sellsByLitre = (p, cfg) => canConvert('ltr', unitOf(p), p, cfg);
+export const sellsByKg = (p, cfg) => canConvert('kg', unitOf(p), p, cfg);
+// Events: a box is measured in litres or kg (same conversion as Retail); litres first
+export const EVENT_UNITS = ['ltr', 'kg'];
+export const eventUnits = (p, cfg) => EVENT_UNITS.filter((u) => canConvert(u, unitOf(p), p, cfg));
+export const eventUnitOf = (line, cfg) => {
+  const opts = eventUnits(line.item, cfg);
+  return opts.includes(line.boxUnit) ? line.boxUnit : opts[0] || 'ltr';
+};
 export const sellsByScoop = (p, cfg) => hasOwnScoop(p, cfg) || canConvert('g', unitOf(p), p, cfg);
 export const sellsByPiece = (p, cfg) => unitOf(p) === 'pcs' || canConvert('pcs', unitOf(p), p, cfg);
 // Stall lines: scoops or pieces (both offered when the product links pcs and weight)
 export const stallUnits = (p, cfg) => [...(sellsByScoop(p, cfg) ? ['scoop'] : []), ...(sellsByPiece(p, cfg) ? ['pcs'] : [])];
 export const canSellIn = (mode, p, cfg) =>
-  mode === 'event' ? sellsByLitre(p, cfg) : mode === 'stall' ? stallUnits(p, cfg).length > 0 : true;
+  mode === 'event' ? eventUnits(p, cfg).length > 0 : mode === 'stall' ? stallUnits(p, cfg).length > 0 : true;
 
 // "0.5 L", "2 L"
 export const fmtLitres = (n) => `${formatQty(Number(n))} L`;
+// Events box: "2 L" or "2 kg"
+export const fmtBox = (n, unit) => (unit === 'kg' ? `${formatQty(Number(n))} kg` : fmtLitres(n));
 
 // Stall line unit: line.stallUnit if chosen, else scoop when possible, else pcs
 export const stallUnitOf = (line, cfg) => {
@@ -130,7 +144,7 @@ const retailQty = (line) => (line.qty !== undefined ? line.qty : line.quantity);
 // Quantity a line takes out of stock, in the product's unit (0 if it can't be converted)
 export const lineQuantity = (mode, line, cfg, scoopGrams) => {
   let q;
-  if (mode === 'event') q = toStock((Number(line.boxSize) || 0) * (Number(line.boxes) || 0), 'ltr', line.item, cfg);
+  if (mode === 'event') q = toStock((Number(line.boxSize) || 0) * (Number(line.boxes) || 0), eventUnitOf(line, cfg), line.item, cfg);
   else if (mode === 'stall') {
     q = stallUnitOf(line, cfg) === 'pcs'
       ? toStock(Number(line.pieces) || 0, 'pcs', line.item, cfg)
@@ -141,9 +155,9 @@ export const lineQuantity = (mode, line, cfg, scoopGrams) => {
   return q ?? 0;
 };
 
-// Short description of what a line sells: "3 × 2 L", "4 scoops", "2 pcs", "0.5 kg"
+// Short description of what a line sells: "3 × 2 L", "3 × 2 kg", "4 scoops", "2 pcs", "0.5 kg"
 export const lineCountLabel = (mode, line, cfg) => {
-  if (mode === 'event') return `${line.boxes} × ${fmtLitres(line.boxSize)}`;
+  if (mode === 'event') return `${line.boxes} × ${fmtBox(line.boxSize, eventUnitOf(line, cfg))}`;
   if (mode === 'stall') {
     if (stallUnitOf(line, cfg) === 'pcs') return `${line.pieces} pc${Number(line.pieces) === 1 ? '' : 's'}`;
     return `${line.scoops} scoop${Number(line.scoops) === 1 ? '' : 's'}`;

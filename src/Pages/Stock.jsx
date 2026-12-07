@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { DEFAULT_BILLING_CONFIG, pricePer, linksOf } from '../utils/billModes';
+import { DEFAULT_BILLING_CONFIG, pricePer, linksOf, convert, canConvert } from '../utils/billModes';
 import { unitOf, isLowStock, formatQty, priceQtyOf, perLabel, toPacks, fromPacks, formatStock, stockUnitLabel } from '../utils/units';
 import { Plus, PackagePlus, Edit, AlertCircle, X, Trash2, ArrowRightLeft, Layers, Check, Image as ImageIcon, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { useAuth } from '../Context/AuthContext';
@@ -38,6 +38,21 @@ const syncTotals = (f) => {
   });
   return next;
 };
+// Editing: changing the box count adds / removes whole boxes, so the per-box contents stay and the totals follow
+// (a new product works the other way round: per box = total ÷ boxes)
+const totalsFromBox = (f) => {
+  const n = Number(f.stock);
+  const next = { ...f };
+  BOX_DIMS.forEach((d) => {
+    if (!isTotalDim(f, d)) return;
+    const q = Number(f[d.qty]);
+    next[d.tot] = q > 0 && n > 0 ? String(r6n(q * n)) : ''; // '' keeps the per-box amount (see syncTotals)
+  });
+  return next;
+};
+// Fields that define the stock: if none changed in the Edit form, saving must not touch stock at all
+// (a bill made while the form was open would otherwise be undone)
+const STOCK_FIELDS = ['stock', 'track', 'qtyBasis', ...BOX_DIMS.flatMap((d) => [d.qty, d.tot, d.unit])];
 // Form fields -> what is saved: stock unit + amount per box (priceQty) + box contents in g / ml / count
 const boxOf = (f) => {
   const dims = BOX_DIMS.filter((d) => Number(f[d.qty]) > 0);
@@ -96,6 +111,7 @@ export default function Stock() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentItem, setCurrentItem] = useState(null);
+  const [loadedForm, setLoadedForm] = useState(null); // Edit: form as opened, to tell whether stock was changed
   
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -160,12 +176,27 @@ export default function Stock() {
   // Add newly received boxes to central stock (atomic on the server, so sales in between are kept)
   const [restockItem, setRestockItem] = useState(null);
   const [restockQty, setRestockQty] = useState('');
+  // Received stock can be entered as a number of boxes or as the total weight (kg / g) of what arrived
+  const [restockBy, setRestockBy] = useState('boxes'); // 'boxes' | 'weight'
+  const [restockWUnit, setRestockWUnit] = useState('kg');
   const openRestock = (item) => { setRestockItem(item); setRestockQty(''); };
+  const byWeightOk = (item) => !!item && canConvert('kg', unitOf(item), item, billingCfg);
+  const restockMode = byWeightOk(restockItem) ? restockBy : 'boxes';
+  // Typed amount -> stock units (pcs-counted products get whole pieces)
+  const restockUnits = () => {
+    const n = Number(restockQty);
+    if (!restockItem || !(n > 0)) return 0;
+    if (restockMode === 'boxes') return fromPacks(n, restockItem);
+    const q = convert(n, restockWUnit, unitOf(restockItem), restockItem, billingCfg);
+    if (q === null) return 0;
+    return unitOf(restockItem) === 'pcs' ? Math.round(q) : Math.round(q * 1000) / 1000;
+  };
+  const weightOfUnits = (qty, item) => convert(qty, unitOf(item), 'kg', item, billingCfg);
   const handleRestock = async (e) => {
     e.preventDefault();
-    const qty = fromPacks(restockQty, restockItem);
+    const qty = restockUnits();
     if (!(qty > 0)) {
-      toast.error('Enter how many to add');
+      toast.error(restockMode === 'weight' ? 'Enter the total weight received' : 'Enter how many boxes to add');
       return;
     }
     setSubmitting(true);
@@ -186,6 +217,14 @@ export default function Stock() {
     setTransfer({ branchId: branches[0]?._id || '', quantity: '', direction: 'to_branch' });
   };
 
+  // Boxes typed -> stock units; typing everything that's available sends the exact amount, so rounding to
+  // 3 decimals can't leave a remainder behind (or ask for slightly more than exists)
+  const transferQty = () => {
+    const available = transfer.direction === 'to_branch'
+      ? Number(transferItem.centralStock ?? transferItem.stock ?? 0)
+      : Number(transferItem.branchStocks?.find((b) => b.branchId === transfer.branchId)?.stock || 0);
+    return Number(transfer.quantity) === toPacks(available, transferItem) ? available : fromPacks(transfer.quantity, transferItem);
+  };
   const handleTransfer = async (e) => {
     e.preventDefault();
     if (!transfer.branchId || !(Number(transfer.quantity) > 0)) {
@@ -196,7 +235,7 @@ export default function Stock() {
     try {
       await apiFetch('/product/transfer', {
         method: 'POST',
-        body: { sku: transferItem.sku, branchId: transfer.branchId, quantity: fromPacks(transfer.quantity, transferItem), direction: transfer.direction },
+        body: { sku: transferItem.sku, branchId: transfer.branchId, quantity: transferQty(), direction: transfer.direction },
       });
       toast.success('Stock transferred');
       setTransferItem(null);
@@ -320,7 +359,9 @@ export default function Stock() {
       .catch(() => {});
     if (item) {
       setCurrentItem(item);
-      setFormData({
+      // Edit always works on central stock, even while a branch's stock is being viewed
+      const central = Number(item.centralStock ?? item.stock ?? 0);
+      const loaded = {
         itemName: item.itemName || '',
         sku: item.sku || '',
         category: item.category || 'fruits',
@@ -329,15 +370,18 @@ export default function Stock() {
         priceBasis: 'box',
         kgPrice: '',
         gstIncluded: !!item.gstIncluded,
-        stock: item.stock !== undefined ? String(toPacks(item.stock, item)) : '',
+        stock: String(toPacks(central, item)),
         ...(() => {
           const b = boxFromItem(item);
-          const n = toPacks(item.stock, item);
+          const n = toPacks(central, item);
           return { ...b, ...QTY_ENTRY, wTot: Number(b.wQty) > 0 && n > 0 ? String(r6n(Number(b.wQty) * n)) : '' };
         })(),
-      });
+      };
+      setFormData(loaded);
+      setLoadedForm({ ...loaded, centralStock: central });
     } else {
       setCurrentItem(null);
+      setLoadedForm(null);
       setFormData({
         itemName: '',
         sku: '',
@@ -356,7 +400,7 @@ export default function Stock() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => syncTotals({ ...prev, [name]: value }));
+    setFormData((prev) => (name === 'stock' && currentItem ? totalsFromBox({ ...prev, stock: value }) : syncTotals({ ...prev, [name]: value })));
   };
   const updateForm = (patch) => setFormData((prev) => syncTotals({ ...prev, ...patch }));
   // Switch box contents between per-box and total entry, carrying the values across
@@ -417,7 +461,13 @@ export default function Stock() {
     payload.append('packCount', String(box.packCount));
     payload.append('packCountUnit', box.packCountUnit);
     payload.append('gstIncluded', formData.gstIncluded ? 'true' : 'false');
-    payload.append('stock', String(fromPacks(formData.stock, box)));
+    // Stock is only sent when the box count or box contents were changed, together with the stock the form was
+    // opened with: if a bill changed it meanwhile the server refuses (409) instead of overwriting the sale
+    const stockChanged = !currentItem || !loadedForm || STOCK_FIELDS.some((k) => String(formData[k] ?? '') !== String(loadedForm[k] ?? ''));
+    if (stockChanged) {
+      payload.append('stock', String(fromPacks(formData.stock, box)));
+      if (currentItem && loadedForm) payload.append('stockWas', String(loadedForm.centralStock));
+    }
     // The box contents supersede the older single links
     payload.append('pieceGrams', '0');
     payload.append('gramsPerLitre', '0');
@@ -763,17 +813,46 @@ export default function Stock() {
               </div>
               <button type="button" onClick={() => setRestockItem(null)} className="p-2 rounded-xl hover:bg-gray-100 text-gray-400"><X size={20} /></button>
             </div>
+            {byWeightOk(restockItem) && (
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-gray-100" role="radiogroup" aria-label="Add stock by">
+                {[['boxes', 'Number of boxes'], ['weight', 'Total weight']].map(([k, label]) => (
+                  <button key={k} type="button" role="radio" aria-checked={restockMode === k}
+                    onClick={() => { setRestockBy(k); setRestockQty(''); }}
+                    className={`h-10 rounded-lg text-sm font-semibold transition-all ${restockMode === k ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div>
-              <label htmlFor="restock-qty" className="block text-sm font-semibold mb-2 text-gray-700">Boxes to add ({stockUnitLabel(restockItem)})</label>
-              <input id="restock-qty" type="number" min="0" autoFocus
-                step={unitOf(restockItem) === 'pcs' && priceQtyOf(restockItem) === 1 ? '1' : '0.001'}
-                value={restockQty} onChange={(e) => setRestockQty(e.target.value)}
-                className="w-full h-12 px-4 rounded-xl border border-gray-200 focus:border-emerald-500 outline-none" />
-              {Number(restockQty) > 0 && (
-                <p className="mt-1 text-xs text-gray-500">
-                  New central stock: <b>{formatStock(Number(restockItem.centralStock ?? restockItem.stock ?? 0) + fromPacks(restockQty, restockItem), restockItem)}</b>
-                </p>
-              )}
+              <label htmlFor="restock-qty" className="block text-sm font-semibold mb-2 text-gray-700">
+                {restockMode === 'weight' ? 'Total weight received' : `Boxes to add (${stockUnitLabel(restockItem)})`}
+              </label>
+              <div className="flex gap-2">
+                <input id="restock-qty" type="number" min="0" autoFocus inputMode="decimal"
+                  step={restockMode === 'weight' ? '0.001' : unitOf(restockItem) === 'pcs' && priceQtyOf(restockItem) === 1 ? '1' : '0.001'}
+                  value={restockQty} onChange={(e) => setRestockQty(e.target.value)}
+                  className="flex-1 min-w-0 h-12 px-4 rounded-xl border border-gray-200 focus:border-emerald-500 outline-none" />
+                {restockMode === 'weight' && (
+                  <select value={restockWUnit} onChange={(e) => setRestockWUnit(e.target.value)} aria-label="Weight unit"
+                    className="h-12 px-3 rounded-xl border border-gray-200 bg-white font-semibold text-gray-700 outline-none focus:border-emerald-500">
+                    <option value="kg">kg</option>
+                    <option value="g">g</option>
+                  </select>
+                )}
+              </div>
+              {Number(restockQty) > 0 && (() => {
+                const units = restockUnits();
+                const kg = weightOfUnits(units, restockItem);
+                return (
+                  <p className="mt-1 text-xs text-gray-500">
+                    Adds <b>{formatQty(toPacks(units, restockItem))} box{toPacks(units, restockItem) === 1 ? '' : 'es'}</b>
+                    {kg !== null && <> · <b>{formatQty(Math.round(kg * 1000) / 1000, 'kg')}</b></>}
+                    {unitOf(restockItem) === 'pcs' && <> · <b>{units} pcs</b></>}
+                    <br />New central stock: <b>{formatStock(Number(restockItem.centralStock ?? restockItem.stock ?? 0) + units, restockItem)}</b>
+                  </p>
+                );
+              })()}
             </div>
             <button type="submit" disabled={submitting}
               className="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold disabled:opacity-60">
