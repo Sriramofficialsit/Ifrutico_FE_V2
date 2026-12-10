@@ -55,10 +55,18 @@ const r3 = (n) => Math.round(n * 1000) / 1000;
 export const toPacks = (qty, item) => r3(Number(qty || 0) / priceQtyOf(item));
 export const fromPacks = (packs, item) => r3(Number(packs || 0) * priceQtyOf(item));
 
-// "5 × 1000 g" for packed products, otherwise the plain quantity ("12", "2.5 kg")
+// Box count shown to people: always a whole number (11.026 boxes -> 11). A part box that is left still counts
+// as 1 box so a product that can be sold never reads "0 boxes". KEEP IN SYNC with wholeBoxes in BE Products.controller.
+export const wholePacks = (qty, item) => {
+  const q = Number(qty) || 0;
+  if (!(q > 0.0005)) return 0;
+  return Math.max(1, Math.round(q / priceQtyOf(item)));
+};
+
+// "5 × 1000 g" for packed products (whole boxes), otherwise the plain quantity ("12", "2.5 kg")
 export const formatStock = (qty, item) => {
   const per = priceQtyOf(item);
-  return per === 1 ? formatQty(qty, unitOf(item)) : `${formatQty(toPacks(qty, item))} × ${formatQty(per, unitOf(item))}`;
+  return per === 1 ? formatQty(qty, unitOf(item)) : `${wholePacks(qty, item)} × ${formatQty(per, unitOf(item))}`;
 };
 
 // What a stock count is measured in: "g", or "packs of 1000 g"

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { DEFAULT_BILLING_CONFIG, pricePer, linksOf, convert, canConvert } from '../utils/billModes';
-import { unitOf, isLowStock, formatQty, priceQtyOf, perLabel, toPacks, fromPacks, formatStock, stockUnitLabel } from '../utils/units';
+import { unitOf, isLowStock, formatQty, priceQtyOf, perLabel, toPacks, fromPacks, formatStock, stockUnitLabel, wholePacks } from '../utils/units';
+// Box count for the forms/export: whole boxes for packed products, the plain quantity for loose ones
+const boxCount = (qty, item) => (priceQtyOf(item) !== 1 ? wholePacks(qty, item) : toPacks(qty, item));
 import { Plus, PackagePlus, Edit, AlertCircle, X, Trash2, ArrowRightLeft, Layers, Check, Image as ImageIcon, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { useAuth } from '../Context/AuthContext';
 import { apiFetch, assetUrl } from '../utils/api';
@@ -211,7 +213,9 @@ export default function Stock() {
       : byWeightOk(restockItem) ? formatQty(w, restockWUnit) : formatStock(qty, restockItem);
     setSubmitting(true);
     try {
-      const body = packed ? { sku: restockItem.sku, boxes } : { sku: restockItem.sku, quantity: qty };
+      // Packed by weight: send the weight of one box received, so the server keeps the larger of it and today's box
+      const perBoxG = packed && w > 0 ? Math.round(convert(w, restockWUnit, 'g', restockItem, billingCfg) / boxes * 1000) / 1000 : 0;
+      const body = packed ? { sku: restockItem.sku, boxes, ...(perBoxG > 0 ? { boxWeight: perBoxG } : {}) } : { sku: restockItem.sku, quantity: qty };
       await apiFetch('/product/restock', { method: 'POST', body });
       toast.success(`Added ${added} to ${restockItem.itemName}`);
       setRestockItem(null);
@@ -346,7 +350,7 @@ export default function Stock() {
         { header: 'Price', value: (i) => Number(i.price) || 0, numFmt: '#,##0.00' },
         { header: 'Price Per', value: (i) => perLabel(i).replace(/^\//, '') || unitOf(i), width: 14 },
         { header: 'GST', value: (i) => (i.gstIncluded ? 'Incl. GST' : '+5% GST') },
-        { header: `${stockLabel} (boxes)`, value: (i) => toPacks(i.stock, i), numFmt: '#,##0.###', width: 20 },
+        { header: `${stockLabel} (boxes)`, value: (i) => boxCount(i.stock, i), numFmt: '#,##0.###', width: 20 },
         { header: 'Box Size', value: (i) => stockUnitLabel(i), width: 18 },
         { header: `${stockLabel} (qty)`, value: (i) => Number(i.stock) || 0, numFmt: '#,##0.###', width: 18 },
         { header: 'Stock Unit', value: (i) => unitOf(i) },
@@ -381,10 +385,10 @@ export default function Stock() {
         priceBasis: 'box',
         kgPrice: '',
         gstIncluded: !!item.gstIncluded,
-        stock: String(toPacks(central, item)),
+        stock: String(boxCount(central, item)),
         ...(() => {
           const b = boxFromItem(item);
-          const n = toPacks(central, item);
+          const n = boxCount(central, item);
           return { ...b, ...QTY_ENTRY, wTot: Number(b.wQty) > 0 && n > 0 ? String(r6n(Number(b.wQty) * n)) : '' };
         })(),
       };
@@ -849,8 +853,8 @@ export default function Stock() {
                 </div>
                 <p className="mt-1 text-xs text-gray-500">
                   {isPacked(restockItem)
-                    ? <>Optional, for reference only: stock is added by the box count{Number.isInteger(Number(restockQty)) && Number(restockQty) > 0 && Number(restockWeight) > 0
-                        ? ` (about ${formatQty(Number(restockWeight) / Number(restockQty), restockWUnit)} per box)` : ''}.</>
+                    ? <>Optional: stock is added by the box count{Number.isInteger(Number(restockQty)) && Number(restockQty) > 0 && Number(restockWeight) > 0
+                        ? ` (about ${formatQty(Math.round(Number(restockWeight) / Number(restockQty) * 1000) / 1000, restockWUnit)} per box)` : ''}. The box size stays at the larger of today's {formatQty(priceQtyOf(restockItem), unitOf(restockItem))} and the new boxes.</>
                     : 'Stock is added by this weight.'}
                 </p>
               </div>
