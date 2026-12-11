@@ -63,10 +63,13 @@ export const wholePacks = (qty, item) => {
   return Math.max(1, Math.round(q / priceQtyOf(item)));
 };
 
-// "5 × 1000 g" for packed products (whole boxes), otherwise the plain quantity ("12", "2.5 kg")
+// "20 × 1.9 kg (38 kg)" for packed products (whole boxes + the exact total held), otherwise the plain quantity ("12", "2.5 kg")
 export const formatStock = (qty, item) => {
   const per = priceQtyOf(item);
-  return per === 1 ? formatQty(qty, unitOf(item)) : `${wholePacks(qty, item)} × ${formatQty(per, unitOf(item))}`;
+  const unit = unitOf(item);
+  if (per === 1) return formatQty(qty, unit);
+  const total = r3(Number(qty) || 0);
+  return `${wholePacks(qty, item)} × ${formatQty(per, unit)}${total > 0 ? ` (${formatQty(total, unit)})` : ''}`;
 };
 
 // What a stock count is measured in: "g", or "packs of 1000 g"

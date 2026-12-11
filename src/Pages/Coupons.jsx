@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Plus, TicketPercent, X, Pencil, Trash2, Pause, Play, Copy, Search, Megaphone, CalendarClock, Users } from 'lucide-react';
+import { Plus, TicketPercent, X, Pencil, Trash2, Pause, Play, Copy, Search, Megaphone, CalendarClock, Users, Store, Send } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { offerText } from '../utils/coupon';
 import { BILL_MODES } from '../utils/billModes';
@@ -25,8 +25,72 @@ const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric',
 
 const emptyForm = {
   code: '', description: '', type: 'percent', value: '', maxDiscount: '', minBill: '',
-  validFrom: '', validTo: '', usageLimit: '', perCustomerLimit: '1', billTypes: [], active: true,
+  validFrom: '', validTo: '', usageLimit: '', perCustomerLimit: '1', billTypes: [], branches: [], active: true,
 };
+
+// Coupon.branches comes populated ({ _id, name }) from the list; the API takes plain ids
+const branchIds = (c) => (c?.branches || []).map((b) => (typeof b === 'string' ? b : b?._id)).filter(Boolean);
+
+// Branch checkboxes: a branch (staff login) can only apply coupons the admin has sent to it
+function BranchChecks({ branches, value, onChange }) {
+  if (!branches.length) return <p className="text-xs text-gray-500">No branches yet. Add one from Branch Management.</p>;
+  const all = branches.every((b) => value.includes(b._id));
+  const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        {branches.map((b) => {
+          const on = value.includes(b._id);
+          return (
+            <button key={b._id} type="button" aria-pressed={on} onClick={() => toggle(b._id)}
+              className={`inline-flex items-center gap-1.5 px-3 h-9 text-sm font-medium border ${on ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-gray-200 text-gray-500 hover:border-gray-400'}`}>
+              <Store size={15} /> {b.name}{b.status === 'inactive' ? ' (inactive)' : ''}
+            </button>
+          );
+        })}
+        <button type="button" onClick={() => onChange(all ? [] : branches.map((b) => b._id))}
+          className="px-3 h-9 text-sm font-medium text-emerald-700 hover:underline">{all ? 'Clear all' : 'Select all'}</button>
+      </div>
+      <p className="mt-1 text-xs text-gray-500">
+        {value.length ? `Only ${value.length === 1 ? 'this branch' : `these ${value.length} branches`} (and admin billing) can apply this code.` : 'Not sent to any branch yet: only admin billing can apply it.'}
+      </p>
+    </div>
+  );
+}
+
+// "Send to branches" dialog for an existing coupon
+function SendToBranches({ coupon, branches, onClose, onSaved }) {
+  const [sel, setSel] = useState(branchIds(coupon));
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const res = await apiFetch(`/coupons/${coupon._id}/branches`, { method: 'PATCH', body: { branches: sel } });
+      toast.success(res.message);
+      onSaved();
+    } catch (e) { toast.error(e.message); } finally { setSaving(false); }
+  };
+  return createPortal(
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Send ${coupon.code} to branches`}
+        className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4 animate-zoom-in">
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900">Send <span className="font-mono">{coupon.code}</span> to branches</h3>
+            <p className="text-sm text-gray-500">{offerText(coupon)}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="p-2 -mr-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X size={20} /></button>
+        </div>
+        <BranchChecks branches={branches} value={sel} onChange={setSel} />
+        <div className="flex gap-3 pt-1">
+          <button type="button" onClick={onClose} className="flex-1 h-11 border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium">Cancel</button>
+          <button type="button" onClick={save} disabled={saving} className="flex-1 h-11 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-semibold">{saving ? 'Saving…' : 'Save'}</button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
 
 // Random readable code, e.g. FRUIT-7KQ2
 const suggestCode = () => {
@@ -34,12 +98,13 @@ const suggestCode = () => {
   return 'FRUIT-' + Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
 };
 
-function CouponForm({ initial, onClose, onSaved }) {
+function CouponForm({ initial, branches, onClose, onSaved }) {
   const [f, setF] = useState(initial ? {
     ...emptyForm, ...initial,
     value: String(initial.value ?? ''), maxDiscount: initial.maxDiscount ? String(initial.maxDiscount) : '',
     minBill: initial.minBill ? String(initial.minBill) : '', usageLimit: initial.usageLimit ? String(initial.usageLimit) : '',
     perCustomerLimit: String(initial.perCustomerLimit ?? 1), validFrom: toDateInput(initial.validFrom), validTo: toDateInput(initial.validTo),
+    branches: branchIds(initial),
   } : { ...emptyForm, code: suggestCode() });
   const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -60,6 +125,7 @@ function CouponForm({ initial, onClose, onSaved }) {
       usageLimit: Number(f.usageLimit) || 0,
       perCustomerLimit: Number(f.perCustomerLimit) || 0,
       billTypes: f.billTypes,
+      branches: f.branches,
       active: f.active,
     };
     if (!(body.value > 0)) { toast.error('Enter the discount value.'); return; }
@@ -182,6 +248,11 @@ function CouponForm({ initial, onClose, onSaved }) {
             <p className="mt-1 text-xs text-gray-500">{f.billTypes.length === 0 ? 'All billing types. Tap to limit it to specific ones.' : 'Only the highlighted billing types accept this code.'}</p>
           </div>
 
+          <div>
+            <span className={labelCls}>Send to branches</span>
+            <BranchChecks branches={branches} value={f.branches} onChange={(v) => setF({ ...f, branches: v })} />
+          </div>
+
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} className="w-4 h-4 accent-emerald-700" />
             Active (can be used at billing)
@@ -207,6 +278,14 @@ export default function Coupons() {
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [branches, setBranches] = useState([]);
+  const [sending, setSending] = useState(null); // coupon being sent to branches
+
+  useEffect(() => {
+    apiFetch('/sales/all?page=1&limit=100')
+      .then((d) => setBranches((d.data || []).filter((u) => u.role === 'staff')))
+      .catch(() => {});
+  }, []);
 
   const load = () =>
     apiFetch('/coupons')
@@ -252,7 +331,7 @@ export default function Coupons() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-gray-900">Coupons</h1>
-            <p className="text-sm text-gray-500 mt-1">Codes customers can use on Retail, Events & Functions and Stall bills.</p>
+            <p className="text-sm text-gray-500 mt-1">Created here by admin and sent to branches. A branch can only apply the coupons sent to it.</p>
           </div>
           <div className="flex gap-2">
             <Link to="/campaigns" className="h-11 px-4 border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 font-medium flex items-center gap-2"><Megaphone size={18} /> Send to customers</Link>
@@ -320,6 +399,12 @@ export default function Coupons() {
                         {c.minBill > 0 && <li>Minimum bill ₹{c.minBill}</li>}
                         <li>{c.validFrom || c.validTo ? `${c.validFrom ? fmtDate(c.validFrom) : 'Now'} → ${c.validTo ? fmtDate(c.validTo) : 'No end'}` : 'No expiry'}</li>
                         <li>{c.perCustomerLimit > 0 ? `${c.perCustomerLimit} use${c.perCustomerLimit === 1 ? '' : 's'} per customer` : 'Unlimited per customer'}</li>
+                        <li className="flex items-start gap-1.5">
+                          <Store size={13} className="mt-0.5 shrink-0 text-gray-400" />
+                          {c.branches?.length
+                            ? <span>{c.branches.map((b) => b?.name).filter(Boolean).join(', ')}</span>
+                            : <span className="text-amber-700">Not sent to any branch (admin billing only)</span>}
+                        </li>
                       </ul>
                       <div>
                         <div className="flex justify-between text-xs text-gray-500 mb-1"><span>Used</span><span className="font-semibold text-gray-800">{c.usedCount}{c.usageLimit > 0 ? ` / ${c.usageLimit}` : ''}</span></div>
@@ -328,6 +413,7 @@ export default function Coupons() {
                     </div>
                     <div className="px-4 pb-4 flex gap-2">
                       <button type="button" onClick={() => setEditing(c)} className="flex-1 h-9 border border-gray-200 text-sm text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1.5"><Pencil size={14} /> Edit</button>
+                      <button type="button" onClick={() => setSending(c)} className="flex-1 h-9 border border-gray-200 text-sm text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1.5"><Send size={14} /> Branches</button>
                       <button type="button" onClick={() => toggleActive(c)} className="flex-1 h-9 border border-gray-200 text-sm text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1.5">
                         {c.active ? <><Pause size={14} /> Pause</> : <><Play size={14} /> Resume</>}
                       </button>
@@ -344,7 +430,9 @@ export default function Coupons() {
         <LoyaltyCardsPanel />
       </div>
 
-      {editing && <CouponForm initial={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {sending && <SendToBranches coupon={sending} branches={branches} onClose={() => setSending(null)} onSaved={() => { setSending(null); load(); }} />}
+
+      {editing && <CouponForm initial={editing === 'new' ? null : editing} branches={branches} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
 
       {confirmDelete && createPortal(
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={() => setConfirmDelete(null)}>

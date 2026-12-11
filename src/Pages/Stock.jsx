@@ -181,9 +181,10 @@ export default function Stock() {
   const [restockWeight, setRestockWeight] = useState(''); // total weight received
   const [restockWUnit, setRestockWUnit] = useState('kg');
   const openRestock = (item) => { setRestockItem(item); setRestockQty(''); setRestockWeight(''); };
-  // Packed products (sold per box) are restocked by a whole number of boxes: each box adds one nominal box to
-  // stock, whatever it weighs today. The total weight is optional and only for reference (box weight drifts over
-  // time). Loose products (price per 1 unit) are added by quantity, or by weight when that converts.
+  // Packed products (sold per box) are restocked by a whole number of boxes. When the total weight received is
+  // given, stock grows by exactly that weight and the box size becomes the average box (10 × 1.95 kg + 10 × 1.85 kg
+  // = 20 × 1.9 kg = 38 kg); without it each box adds one box of today's size.
+  // Loose products (price per 1 unit) are added by quantity, or by weight when that converts.
   const byWeightOk = (item) => !!item && canConvert('kg', unitOf(item), item, billingCfg);
   const isPacked = (item) => !!item && priceQtyOf(item) !== 1;
   const restockUnits = () => {
@@ -193,6 +194,20 @@ export default function Stock() {
     const q = w > 0 ? convert(w, restockWUnit, unitOf(restockItem), restockItem, billingCfg) : null;
     if (q === null) return 0;
     return unitOf(restockItem) === 'pcs' ? Math.round(q) : Math.round(q * 1000) / 1000;
+  };
+  // "Central after: 20 × 1.9 kg (38 kg)" — what the server will compute when a total weight is given for a packed product
+  const restockPreview = (item) => {
+    const boxes = Number(restockQty);
+    const w = Number(restockWeight);
+    if (!(Number.isInteger(boxes) && boxes > 0 && w > 0)) return null;
+    const unit = unitOf(item);
+    if (unit !== 'kg' && unit !== 'g') return null; // only weight-stocked boxes are averaged on the server
+    const added = convert(w, restockWUnit, unit, item, billingCfg);
+    if (!(added > 0)) return null;
+    const before = Number(item.centralStock ?? item.stock) || 0;
+    const total = before + added;
+    const per = Math.max(0.001, Math.round((total / (before / priceQtyOf(item) + boxes)) * 1000) / 1000);
+    return `${formatQty(Math.round(w / boxes * 1000) / 1000, restockWUnit)} per box. Central after: ${formatStock(total, { ...item, priceQty: per })}.`;
   };
   const handleRestock = async (e) => {
     e.preventDefault();
@@ -213,7 +228,7 @@ export default function Stock() {
       : byWeightOk(restockItem) ? formatQty(w, restockWUnit) : formatStock(qty, restockItem);
     setSubmitting(true);
     try {
-      // Packed by weight: send the weight of one box received, so the server keeps the larger of it and today's box
+      // Packed by weight: send the average weight of one box received; the server adds the exact weight and averages the box size
       const perBoxG = packed && w > 0 ? Math.round(convert(w, restockWUnit, 'g', restockItem, billingCfg) / boxes * 1000) / 1000 : 0;
       const body = packed ? { sku: restockItem.sku, boxes, ...(perBoxG > 0 ? { boxWeight: perBoxG } : {}) } : { sku: restockItem.sku, quantity: qty };
       await apiFetch('/product/restock', { method: 'POST', body });
@@ -853,8 +868,9 @@ export default function Stock() {
                 </div>
                 <p className="mt-1 text-xs text-gray-500">
                   {isPacked(restockItem)
-                    ? <>Optional: stock is added by the box count{Number.isInteger(Number(restockQty)) && Number(restockQty) > 0 && Number(restockWeight) > 0
-                        ? ` (about ${formatQty(Math.round(Number(restockWeight) / Number(restockQty) * 1000) / 1000, restockWUnit)} per box)` : ''}. The box size stays at the larger of today's {formatQty(priceQtyOf(restockItem), unitOf(restockItem))} and the new boxes.</>
+                    ? <>{restockPreview(restockItem) || (['kg', 'g'].includes(unitOf(restockItem))
+                        ? <>Optional: without it each box adds today's {formatQty(priceQtyOf(restockItem), unitOf(restockItem))}. With it, the exact weight is added and the box size becomes the average box.</>
+                        : <>For reference only: each box adds today's {formatQty(priceQtyOf(restockItem), unitOf(restockItem))}.</>)}</>
                     : 'Stock is added by this weight.'}
                 </p>
               </div>

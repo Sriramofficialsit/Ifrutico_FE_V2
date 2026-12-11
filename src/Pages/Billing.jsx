@@ -227,6 +227,12 @@ export default function Billing({ mode = 'retail' }) {
   const [couponOpen, setCouponOpen] = useState(false);
   const [billDiscOpen, setBillDiscOpen] = useState(false); // overall discount row folded until asked for
   const [couponBusy, setCouponBusy] = useState(false);
+  // Coupons this login can apply (a branch: the ones admin sent to it; admin: all live), loaded when the coupon box opens
+  const [availableCoupons, setAvailableCoupons] = useState(null);
+  useEffect(() => {
+    if (!couponOpen || availableCoupons) return;
+    apiFetch('/coupons/available').then((d) => setAvailableCoupons(d.data || [])).catch(() => setAvailableCoupons([]));
+  }, [couponOpen, availableCoupons]);
   // Checkout popup: null (closed) | 'details' (step 2) | 'generating' (animation) | 'done' (step 3)
   const [checkout, setCheckout] = useState(null);
   const [lastBill, setLastBill] = useState(null);
@@ -534,9 +540,10 @@ export default function Billing({ mode = 'retail' }) {
   const anyDiscount = itemDiscount > 0 || discountAmount > 0;
   const discLabel = discountLabel({ discountAmount, discountType, discountValue, couponCode: coupon?.code });
 
-  const applyCoupon = async (e) => {
+  const applyCoupon = async (e, picked) => {
     e?.preventDefault();
-    const code = couponInput.trim().toUpperCase();
+    const code = (picked || couponInput).trim().toUpperCase();
+    if (picked) setCouponInput(picked);
     if (!code) return;
     setCouponBusy(true);
     try {
@@ -1063,7 +1070,8 @@ export default function Billing({ mode = 'retail' }) {
                           <button type="button" onClick={removeCoupon} aria-label="Remove coupon" className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-white rounded"><X size={15} /></button>
                         </div>
                       ) : couponOpen ? (
-                        <form onSubmit={applyCoupon} className="flex gap-1.5">
+                        <form onSubmit={applyCoupon} className="space-y-1.5">
+                          <div className="flex gap-1.5">
                           <input id="bill-coupon" type="text" autoFocus autoComplete="off" maxLength={20} placeholder="Coupon code" aria-label="Coupon code" value={couponInput}
                             onChange={(e) => setCouponInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
                             className="flex-1 min-w-0 h-9 px-3 border border-gray-200 rounded-lg bg-white text-sm font-mono tracking-wider outline-none placeholder:font-sans placeholder:tracking-normal" />
@@ -1073,6 +1081,22 @@ export default function Billing({ mode = 'retail' }) {
                           </button>
                           <button type="button" onClick={() => { setCouponOpen(false); setCouponInput(''); }} aria-label="Close coupon"
                             className="w-9 h-9 flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg"><X size={15} /></button>
+                          </div>
+                          {(() => {
+                            const usable = (availableCoupons || []).filter((c) => !c.billTypes?.length || c.billTypes.includes(mode));
+                            if (availableCoupons === null) return <p className="text-[11px] text-gray-400">Loading coupons…</p>;
+                            if (!usable.length) return <p className="text-[11px] text-gray-400">No coupons available{user?.role === 'admin' ? '' : ' at this branch'}.</p>;
+                            return (
+                              <div className="flex flex-wrap gap-1.5">
+                                {usable.map((c) => (
+                                  <button key={c.code} type="button" disabled={couponBusy} onClick={() => applyCoupon(null, c.code)} title={c.description || offerText(c)}
+                                    className="px-2.5 h-7 rounded-md border border-dashed border-emerald-400 bg-emerald-50 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-100 disabled:opacity-50">
+                                    <span className="font-mono tracking-wider">{c.code}</span> · {offerText(c)}
+                                  </button>
+                                ))}
+                              </div>
+                            );
+                          })()}
                         </form>
                       ) : billDiscOpen || discountInput !== '' ? (
                         <div>
