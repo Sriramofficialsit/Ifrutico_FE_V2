@@ -28,6 +28,7 @@ import {
   TicketPercent,
   Sheet,
   ShieldAlert,
+  MapPin,
 } from 'lucide-react';
 
 const menuItems = [
@@ -52,6 +53,7 @@ const menuItems = [
   { path: '/order-leads', icon: ShoppingBag, label: 'Order Leads', adminOnly: true },
   { path: '/dealership-leads', icon: Landmark, label: 'Dealership Leads', adminOnly: true },
   { path: '/testimonials-manager', icon: MessageSquare, label: 'Manage Reviews', adminOnly: true },
+  { path: '/website-branches', icon: MapPin, label: 'Website Branches', adminOnly: true },
   { path: '/settings', icon: Settings, label: 'Settings' },
 ];
 

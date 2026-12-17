@@ -30,6 +30,7 @@ const MenuLeads = lazy(() => import("./Pages/MenuLeads"));
 const OrderLeads = lazy(() => import("./Pages/OrderLeads"));
 const DealershipLeads = lazy(() => import("./Pages/DealershipLeads"));
 const TestimonialManager = lazy(() => import("./Pages/TestimonialManager"));
+const BranchLocations = lazy(() => import("./Pages/BranchLocations"));
 const Campaigns = lazy(() => import("./Pages/Campaigns"));
 const Coupons = lazy(() => import("./Pages/Coupons"));
 const SecurityCenter = lazy(() => import("./Pages/SecurityCenter"));
@@ -105,6 +106,7 @@ function Layout() {
             <Route path="/order-leads" element={user?.role === 'admin' ? <OrderLeads /> : <Navigate to="/dashboard" replace />} />
             <Route path="/dealership-leads" element={user?.role === 'admin' ? <DealershipLeads /> : <Navigate to="/dashboard" replace />} />
             <Route path="/testimonials-manager" element={user?.role === 'admin' ? <TestimonialManager /> : <Navigate to="/dashboard" replace />} />
+            <Route path="/website-branches" element={user?.role === 'admin' ? <BranchLocations /> : <Navigate to="/dashboard" replace />} />
             <Route path="/records" element={user?.role === 'admin' ? <Records /> : <Navigate to="/dashboard" replace />} />
             <Route path="/records/:id" element={user?.role === 'admin' ? <Records /> : <Navigate to="/dashboard" replace />} />
             <Route path="/campaigns" element={user?.role === 'admin' ? <Campaigns /> : <Navigate to="/dashboard" replace />} />
