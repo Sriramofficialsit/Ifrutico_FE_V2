@@ -26,6 +26,14 @@ export default function TopBar({ collapsed, mobileOpen, setMobileOpen }) {
     if (path.includes('coupons'))    return 'Coupons';
     if (path.includes('campaigns'))  return 'Email Campaigns';
     if (path.includes('settings'))   return 'Settings';
+    if (path.includes('offers-admin'))   return 'Offers';
+    if (path.includes('offer-bookings')) return 'Offer Bookings';
+    if (path.includes('redeem'))         return 'Redeem Tickets';
+    if (path.includes('order-leads'))    return 'Order Leads';
+    if (path.includes('dealership-leads')) return 'Dealership Leads';
+    if (path.includes('testimonials'))   return 'Manage Reviews';
+    if (path.includes('website-hero'))   return 'Hero Slides';
+    if (path.includes('website-branches')) return 'Website Branches';
     return 'Dashboard';
   };
 

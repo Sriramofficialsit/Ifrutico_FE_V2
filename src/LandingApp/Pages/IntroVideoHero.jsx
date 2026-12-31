@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect } from "react";
 import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
 import introVideo from "../images/intro.mp4";
-import { Sparkles, Volume2, VolumeX, ArrowDown } from "lucide-react";
+import { Star, Volume2, VolumeX, ArrowDown } from "lucide-react";
 
 const IntroVideoHero = () => {
   const videoRef = useRef(null);
@@ -68,7 +68,7 @@ const IntroVideoHero = () => {
               animate="visible"
               className="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-xl border border-white/30 rounded-full px-4 py-1 shadow-lg"
             >
-              <Sparkles className="w-3 h-3 text-yellow-400 fill-current" />
+              <Star className="w-3 h-3 text-yellow-400 fill-current" />
               <span className="text-white font-inter text-[9px] font-black tracking-[0.2em] uppercase">
                 Pure Natural Joy
               </span>
@@ -116,7 +116,7 @@ const IntroVideoHero = () => {
             className="flex flex-col gap-3"
           >
             <motion.a
-              href="#favorites"
+              href="#promote"
               className="w-full py-4 bg-white text-primary-green rounded-2xl font-inter font-black text-base shadow-xl flex items-center justify-center gap-2"
               whileTap={{ scale: 0.97 }}
             >
@@ -161,7 +161,7 @@ const IntroVideoHero = () => {
             animate="visible"
             className="inline-flex items-center gap-2 bg-white/20 backdrop-blur-xl border border-white/30 rounded-full px-6 py-2.5 mb-8 shadow-xl"
           >
-            <Sparkles className="w-4 h-4 text-yellow-400 fill-current" />
+            <Star className="w-4 h-4 text-yellow-400 fill-current" />
             <span className="text-white font-inter text-xs font-black tracking-[0.25em] uppercase">
               Pure Natural Joy
             </span>
@@ -199,7 +199,7 @@ const IntroVideoHero = () => {
             className="flex flex-col sm:flex-row items-center gap-6"
           >
             <motion.a
-              href="#favorites"
+              href="#promote"
               className="group relative px-12 py-5 bg-white text-primary-green rounded-full font-inter font-black text-xl overflow-hidden shadow-2xl"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}

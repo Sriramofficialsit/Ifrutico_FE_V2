@@ -3,7 +3,7 @@ import { DEFAULT_BILLING_CONFIG, pricePer, linksOf, convert, canConvert } from '
 import { unitOf, isLowStock, formatQty, priceQtyOf, perLabel, toPacks, fromPacks, formatStock, stockUnitLabel, wholePacks } from '../utils/units';
 // Box count for the forms/export: whole boxes for packed products, the plain quantity for loose ones
 const boxCount = (qty, item) => (priceQtyOf(item) !== 1 ? wholePacks(qty, item) : toPacks(qty, item));
-import { Plus, PackagePlus, Edit, AlertCircle, X, Trash2, ArrowRightLeft, Layers, Check, Image as ImageIcon, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { Plus, PackagePlus, Edit, AlertCircle, X, Trash2, ArrowRightLeft, Layers, Check, Image as ImageIcon, FileSpreadsheet, Loader2, Search, Boxes, PackageCheck, PackageX, AlertTriangle, ChevronLeft, ChevronRight, Building2, Tag } from 'lucide-react';
 import { useAuth } from '../Context/AuthContext';
 import { apiFetch, assetUrl } from '../utils/api';
 import { createPortal } from 'react-dom';
@@ -95,6 +95,43 @@ const boxFromItem = (item) => {
   };
 };
 
+// ---- Stock page building blocks (module level so they keep identity between renders) ----
+const StockBadge = ({ item, qty = item.stock }) => {
+  const out = !(qty > 0);
+  const low = !out && isLowStock({ ...item, stock: qty });
+  const tone = out ? 'bg-red-50 text-red-700 border-red-200' : low ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200';
+  const dot = out ? 'bg-red-500' : low ? 'bg-amber-500' : 'bg-emerald-500';
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap ${tone}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
+      {out ? 'Out of stock' : formatStock(qty, item)}
+    </span>
+  );
+};
+
+const Thumb = ({ item, size = 'w-11 h-11' }) => (
+  <div className={`${size} rounded-xl overflow-hidden bg-gray-100 border border-gray-200 flex items-center justify-center flex-shrink-0`}>
+    {item.images?.[0]
+      ? <img src={assetUrl(item.images[0])} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+      : <ImageIcon size={18} className="text-gray-400" />}
+  </div>
+);
+
+const ActionBtn = ({ title, onClick, tone = 'emerald', children }) => (
+  <button
+    type="button"
+    title={title}
+    aria-label={title}
+    onClick={onClick}
+    className={`w-9 h-9 inline-flex items-center justify-center border border-gray-200 bg-white transition-colors ${
+      tone === 'red' ? 'text-red-500 hover:bg-red-50 hover:border-red-200' : 'text-emerald-600 hover:bg-emerald-50 hover:border-emerald-200'
+    }`}
+  >
+    {children}
+  </button>
+);
+
+
 export default function Stock() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
@@ -118,6 +155,9 @@ export default function Stock() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState(null);
   const LIMIT = 10;
   
   const [submitting, setSubmitting] = useState(false);
@@ -143,6 +183,7 @@ export default function Stock() {
     setLoading(true);
     let url = `/product/fetch?page=${p}&limit=${LIMIT}`;
     if (search.trim()) url += `&search=${encodeURIComponent(search.trim())}`;
+    if (categoryFilter) url += `&category=${encodeURIComponent(categoryFilter)}`;
     if (isAdmin && branchFilter !== 'central') url += `&branch=${branchFilter}`;
     
     apiFetch(url)
@@ -150,6 +191,8 @@ export default function Stock() {
         setItems(data.data || []);
         setTotalPages(data.totalPages || 1);
         setPage(data.page || 1);
+        setTotal(data.total || 0);
+        if (data.summary) setSummary(data.summary);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -161,7 +204,12 @@ export default function Stock() {
       fetchItems(1);
     }, 400);
     return () => clearTimeout(timer);
-  }, [search, branchFilter]);
+  }, [search, branchFilter, categoryFilter]);
+
+  // Categories for the filter (presets + every custom one in use)
+  useEffect(() => {
+    apiFetch('/product/categories').then((res) => { if (Array.isArray(res.data)) setCategories(res.data); }).catch(() => {});
+  }, []);
 
   // Scoop size and grams per litre, for the auto-calculated prices in the product form
   useEffect(() => {
@@ -247,13 +295,15 @@ export default function Stock() {
     setTransfer({ branchId: branches[0]?._id || '', quantity: '', direction: 'to_branch' });
   };
 
-  // Boxes typed -> stock units; typing everything that's available sends the exact amount, so rounding to
-  // 3 decimals can't leave a remainder behind (or ask for slightly more than exists)
+  // Transfers are typed as the total weight / amount (e.g. 3.5 kg), not a pack count. Typing everything
+  // that's available sends the exact amount, so 3-decimal rounding can't leave a remainder behind
+  const r3 = (n) => Math.round(Number(n || 0) * 1000) / 1000;
+  const transferAvailable = () => !transferItem ? 0 : (transfer.direction === 'to_branch'
+    ? Number(transferItem.centralStock ?? transferItem.stock ?? 0)
+    : Number(transferItem.branchStocks?.find((b) => b.branchId === transfer.branchId)?.stock || 0));
   const transferQty = () => {
-    const available = transfer.direction === 'to_branch'
-      ? Number(transferItem.centralStock ?? transferItem.stock ?? 0)
-      : Number(transferItem.branchStocks?.find((b) => b.branchId === transfer.branchId)?.stock || 0);
-    return Number(transfer.quantity) === toPacks(available, transferItem) ? available : fromPacks(transfer.quantity, transferItem);
+    const available = transferAvailable();
+    return Number(transfer.quantity) === r3(available) ? available : r3(transfer.quantity);
   };
   const handleTransfer = async (e) => {
     e.preventDefault();
@@ -305,14 +355,14 @@ export default function Stock() {
   const fillMax = () =>
     setBulk((b) => ({
       ...b,
-      qty: Object.fromEntries(selectedItems.map((i) => [i.sku, String(toPacks(availableFor(i, b.branchId, b.direction), i))])),
+      qty: Object.fromEntries(selectedItems.map((i) => [i.sku, String(r3(availableFor(i, b.branchId, b.direction)))])),
     }));
 
-  // Quantities are typed in packs; "max" maps back to the exact available amount so rounding can't overshoot it
+  // Quantities are typed as total weight / amount; "max" maps back to the exact available amount so rounding can't overshoot it
   const bulkLines = selectedItems.map((i) => {
     const available = availableFor(i, bulk.branchId, bulk.direction);
-    const packs = Number(bulk.qty[i.sku]) || 0;
-    return { item: i, quantity: packs === toPacks(available, i) ? available : fromPacks(packs, i), available };
+    const typed = Number(bulk.qty[i.sku]) || 0;
+    return { item: i, quantity: typed === r3(available) ? available : r3(typed), available };
   });
   const bulkReady = bulk.branchId && bulkLines.some((l) => l.quantity > 0) && bulkLines.every((l) => l.quantity <= l.available);
 
@@ -351,6 +401,7 @@ export default function Stock() {
       for (let p = 1, pages = 1; p <= pages && p <= 100; p++) {
         let url = `/product/fetch?page=${p}&limit=1000`;
         if (search.trim()) url += `&search=${encodeURIComponent(search.trim())}`;
+    if (categoryFilter) url += `&category=${encodeURIComponent(categoryFilter)}`;
         if (isAdmin && branchFilter !== 'central') url += `&branch=${branchFilter}`;
         const data = await apiFetch(url);
         rows.push(...(data.data || []));
@@ -544,132 +595,203 @@ export default function Stock() {
     }
   };
 
+  const stockLabel = viewingBranch ? 'Branch stock' : isAdmin ? 'Central stock' : 'Stock';
+  const from = total ? (page - 1) * LIMIT + 1 : 0;
+  const to = Math.min(page * LIMIT, total);
+  const filtersOn = Boolean(search.trim() || categoryFilter);
+  const pageNumbers = (() => {
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const set = new Set([1, totalPages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= totalPages));
+    const list = [...set].sort((a, b) => a - b);
+    return list.flatMap((n, i) => (i && n - list[i - 1] > 1 ? ['…', n] : [n]));
+  })();
+
+  const stats = [
+    { label: 'Total products', value: summary?.total, icon: Boxes, tone: 'bg-emerald-50 text-emerald-600' },
+    { label: 'In stock', value: summary?.inStock, icon: PackageCheck, tone: 'bg-emerald-50 text-emerald-600' },
+    { label: 'Low stock', value: summary?.lowStock, icon: AlertTriangle, tone: 'bg-amber-50 text-amber-600', hint: '5 packs or fewer' },
+    { label: 'Out of stock', value: summary?.outOfStock, icon: PackageX, tone: 'bg-red-50 text-red-600' },
+  ];
+
   return (
     <div className="animate-fade-in-up">
-      <div className="mx-auto max-w-screen-2xl space-y-8 md:space-y-10">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="mx-auto max-w-screen-2xl space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
           <div>
-            <h1 className="text-3xl sm:text-4xl md:text-4xl lg:text-5xl font-bold tracking-tight text-gray-900">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">
               {isAdmin ? 'Stock Management' : 'Branch Stock'}
             </h1>
-            <p className="mt-2 text-base sm:text-lg text-gray-600">
+            <p className="mt-1 text-sm sm:text-base text-gray-500">
               {isAdmin
                 ? (viewingBranch ? `Showing stock held at ${branchName || 'branch'}` : 'Central stock and branch-wise distribution')
                 : 'Stock available at your branch'}
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={handleExport}
-            disabled={exporting || loading || items.length === 0}
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-semibold flex items-center gap-2 transition-all shadow-lg shadow-emerald-500/20 disabled:opacity-50"
-          >
-            {exporting ? <Loader2 size={18} className="animate-spin" /> : <FileSpreadsheet size={18} />} Export
-          </button>
-          {isAdmin && <button
-            onClick={() => openModal()}
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-semibold flex items-center gap-2 transition-all shadow-lg shadow-emerald-500/20"
-          >
-            <Plus size={18} /> Add New Item
-          </button>}
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={handleExport}
+              disabled={exporting || loading || items.length === 0}
+              className="h-11 px-5 inline-flex items-center gap-2 border border-gray-200 bg-white text-gray-700 text-sm font-semibold hover:bg-gray-50 disabled:opacity-50"
+            >
+              {exporting ? <Loader2 size={17} className="animate-spin" /> : <FileSpreadsheet size={17} />} Export
+            </button>
+            {isAdmin && (
+              <button onClick={() => openModal()} className="h-11 px-5 inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+                <Plus size={18} /> Add item
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="bg-white/60 backdrop-blur-xl rounded-2xl border border-white/70 shadow-sm p-4 md:p-6 mb-6 animate-fade-in-up opacity-0 stagger-1">
-          {isAdmin && (
-            <select
-              value={branchFilter}
-              onChange={(e) => setBranchFilter(e.target.value)}
-              className="w-full sm:w-64 h-11 px-4 mb-3 rounded-xl border border-white/70 bg-white/50 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 outline-none"
-            >
-              <option value="central">Central stock (all branches below)</option>
-              {branches.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
-            </select>
-          )}
-          <input
-            type="text"
-            placeholder="Search items..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="w-full h-11 px-4 rounded-xl border border-white/70 bg-white/50 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 outline-none transition-all placeholder:text-gray-400"
-          />
+        {/* Summary */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {stats.map((s) => (
+            <div key={s.label} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 flex items-center gap-4">
+              <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${s.tone}`}><s.icon size={22} /></div>
+              <div className="min-w-0">
+                <p className="text-2xl font-bold text-gray-900 tabular-nums leading-tight">{s.value ?? '—'}</p>
+                <p className="text-xs sm:text-sm text-gray-500 truncate">{s.label}</p>
+              </div>
+            </div>
+          ))}
         </div>
 
-        <div className="bg-white/60 backdrop-blur-xl rounded-2xl border border-white/70 shadow-sm overflow-hidden animate-fade-in-up opacity-0 stagger-2">
-          {/* Desktop Table View */}
+        {/* Table card */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          {/* Toolbar */}
+          <div className="p-4 sm:p-5 border-b border-gray-100 flex flex-col lg:flex-row lg:items-center gap-3">
+            <div className="relative flex-1 min-w-0">
+              <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search by item name…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full h-11 pl-10 pr-4 border border-gray-200 bg-white text-sm outline-none placeholder:text-gray-400"
+              />
+            </div>
+            <div className="grid grid-cols-2 lg:flex gap-3">
+              <label className="relative">
+                <Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  aria-label="Filter by category"
+                  className="w-full lg:w-48 h-11 pl-9 pr-3 border border-gray-200 bg-white text-sm capitalize outline-none"
+                >
+                  <option value="">All categories</option>
+                  {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+              {isAdmin && (
+                <label className="relative">
+                  <Building2 size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <select
+                    value={branchFilter}
+                    onChange={(e) => setBranchFilter(e.target.value)}
+                    aria-label="Stock location"
+                    className="w-full lg:w-56 h-11 pl-9 pr-3 border border-gray-200 bg-white text-sm outline-none"
+                  >
+                    <option value="central">Central stock</option>
+                    {branches.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+          </div>
+
+          {/* Desktop table */}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full min-w-[900px]">
+            <table className="w-full min-w-[860px] text-sm">
               <thead>
-                <tr className="bg-gray-50/80 border-b border-white/70">
+                <tr className="bg-gray-50 border-b border-gray-100 text-[11px] uppercase tracking-wider text-gray-500">
                   {isAdmin && (
-                    <th className="p-5 w-10">
-                      <input type="checkbox" checked={pageAllSelected} onChange={togglePage} aria-label="Select all on this page" className="w-4 h-4" />
+                    <th className="w-12 pl-5 pr-2 py-3 text-left">
+                      <input type="checkbox" checked={pageAllSelected} onChange={togglePage} aria-label="Select all on this page" className="w-4 h-4 align-middle" />
                     </th>
                   )}
-                  <th className="text-left p-5 text-sm text-gray-700">Image</th>
-                  <th className="text-left p-5 text-sm text-gray-700">SKU</th>
-                  <th className="text-left p-5 text-sm text-gray-700">Item Name</th>
-                  <th className="text-left p-5 text-sm text-gray-700">Category</th>
-                  <th className="text-left p-5 text-sm text-gray-700">Price</th>
-                  <th className="text-left p-5 text-sm text-gray-700">{viewingBranch ? 'Branch Stock' : isAdmin ? 'Central Stock' : 'Stock'}</th>
-                  {isAdmin && !viewingBranch && <th className="text-left p-5 text-sm text-gray-700">Branches</th>}
-                  {isAdmin && <th className="text-left p-5 text-sm text-gray-700">Actions</th>}
+                  <th className="px-4 py-3 text-left font-semibold">Product</th>
+                  <th className="px-4 py-3 text-left font-semibold">Category</th>
+                  <th className="px-4 py-3 text-right font-semibold">Price</th>
+                  <th className="px-4 py-3 text-left font-semibold">{stockLabel}</th>
+                  {isAdmin && !viewingBranch && <th className="px-4 py-3 text-left font-semibold">At branches</th>}
+                  {isAdmin && <th className="pl-4 pr-5 py-3 text-right font-semibold">Actions</th>}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-gray-100">
                 {loading ? (
-                  <tr><td colSpan={10} className="p-8 text-center">Loading...</td></tr>
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <tr key={i} className="animate-pulse">
+                      {isAdmin && <td className="pl-5 pr-2 py-4"><div className="w-4 h-4 bg-gray-100 rounded" /></td>}
+                      <td className="px-4 py-4"><div className="flex items-center gap-3"><div className="w-11 h-11 bg-gray-100 rounded-xl" /><div className="space-y-2"><div className="h-3.5 w-40 bg-gray-100 rounded" /><div className="h-3 w-20 bg-gray-100 rounded" /></div></div></td>
+                      <td className="px-4 py-4"><div className="h-6 w-20 bg-gray-100 rounded-full" /></td>
+                      <td className="px-4 py-4"><div className="h-4 w-16 bg-gray-100 rounded ml-auto" /></td>
+                      <td className="px-4 py-4"><div className="h-6 w-28 bg-gray-100 rounded-full" /></td>
+                      {isAdmin && !viewingBranch && <td className="px-4 py-4"><div className="h-5 w-32 bg-gray-100 rounded" /></td>}
+                      {isAdmin && <td className="pl-4 pr-5 py-4"><div className="h-9 w-40 bg-gray-100 rounded ml-auto" /></td>}
+                    </tr>
+                  ))
                 ) : items.length === 0 ? (
-                  <tr><td colSpan={10} className="p-8 text-center text-gray-500">No items found</td></tr>
+                  <tr>
+                    <td colSpan={10} className="py-16 text-center">
+                      <Boxes size={36} className="mx-auto text-gray-300" />
+                      <p className="mt-3 font-semibold text-gray-700">{filtersOn ? 'No items match your filters' : 'No products yet'}</p>
+                      {filtersOn ? (
+                        <button onClick={() => { setSearch(''); setCategoryFilter(''); }} className="mt-2 text-sm font-semibold text-emerald-600 hover:underline">Clear filters</button>
+                      ) : isAdmin && (
+                        <button onClick={() => openModal()} className="mt-3 h-10 px-4 inline-flex items-center gap-2 bg-emerald-600 text-white text-sm font-semibold"><Plus size={16} /> Add your first item</button>
+                      )}
+                    </td>
+                  </tr>
                 ) : (
-                  items.map((item, index) => (
-                    <tr key={item._id} className={`border-b border-gray-100/80 hover:bg-white/80 transition-colors ${index % 2 === 0 ? 'bg-white/30' : 'bg-gray-50/30'}`}>
+                  items.map((item) => (
+                    <tr key={item._id} className={`align-middle transition-colors hover:bg-gray-50 ${selected[item.sku] ? 'bg-emerald-50/60' : ''}`}>
                       {isAdmin && (
-                        <td className="p-5">
-                          <input type="checkbox" checked={!!selected[item.sku]} onChange={() => toggleSelect(item)} aria-label={`Select ${item.itemName}`} className="w-4 h-4" />
+                        <td className="pl-5 pr-2 py-3.5">
+                          <input type="checkbox" checked={!!selected[item.sku]} onChange={() => toggleSelect(item)} aria-label={`Select ${item.itemName}`} className="w-4 h-4 align-middle" />
                         </td>
                       )}
-                      <td className="p-5">
-                        {item.images && item.images[0] ? (
-                          <img src={assetUrl(item.images[0])} alt={item.itemName} loading="lazy" decoding="async" className="w-12 h-12 object-cover rounded-lg border border-gray-200" />
-                        ) : (
-                          <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center text-gray-400">
-                            <ImageIcon size={20} />
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Thumb item={item} />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-gray-900 truncate max-w-[260px]">{item.itemName}</p>
+                            <p className="text-xs text-gray-500 font-mono mt-0.5">{item.sku}</p>
                           </div>
-                        )}
+                        </div>
                       </td>
-                      <td className="p-5 text-sm text-gray-600 font-mono">{item.sku}</td>
-                      <td className="p-5 text-sm font-medium text-gray-900">{item.itemName}</td>
-                      <td className="p-5 text-sm text-gray-600 capitalize">{item.category}</td>
-                      <td className="p-5 text-sm font-semibold text-emerald-600">₹{item.price?.toLocaleString()}{perLabel(item) && <span className="text-xs font-normal text-gray-400"> {perLabel(item)}</span>}<span className={`block mt-1 w-fit px-2 py-0.5 rounded-full text-[10px] font-semibold ${item.gstIncluded ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>{item.gstIncluded ? 'Incl. GST' : '+5% GST'}</span></td>
-                      <td className="p-5">
-                        {isLowStock(item) ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-medium"><AlertCircle size={14}/> {formatStock(item.stock, item)} left</span>
-                        ) : (
-                          <span className="inline-flex items-center px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-medium">{formatStock(item.stock, item)} in stock</span>
-                        )}
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-medium capitalize">{item.category}</span>
                       </td>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                        <p className="font-semibold text-gray-900 tabular-nums">₹{item.price?.toLocaleString('en-IN')}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          {perLabel(item) && <span>{perLabel(item)} · </span>}
+                          <span className={item.gstIncluded ? 'text-emerald-600 font-medium' : ''}>{item.gstIncluded ? 'incl. GST' : '+5% GST'}</span>
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5"><StockBadge item={item} /></td>
                       {isAdmin && !viewingBranch && (
-                        <td className="p-5">
+                        <td className="px-4 py-3.5">
                           {item.branchStocks?.length ? (
-                            <div className="flex flex-wrap gap-1.5">
+                            <div className="flex flex-wrap gap-1.5 max-w-[280px]">
                               {item.branchStocks.map((b) => (
-                                <span key={b.branchId} className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-xs">
-                                  {b.branchName}: <b>{formatStock(b.stock, item)}</b>
+                                <span key={b.branchId} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs">
+                                  {b.branchName} <b className="text-gray-900 font-semibold">{formatStock(b.stock, item)}</b>
                                 </span>
                               ))}
                             </div>
-                          ) : <span className="text-xs text-gray-400">Not transferred</span>}
+                          ) : <span className="text-xs text-gray-400">—</span>}
                         </td>
                       )}
                       {isAdmin && (
-                        <td className="p-5">
-                          <div className="flex items-center gap-2">
-                            <button title="Add stock" aria-label="Add stock" onClick={() => openRestock(item)} className="p-2 rounded-lg hover:bg-emerald-50 text-emerald-600"><PackagePlus size={18} /></button>
-                            <button title="Transfer to branch" onClick={() => openTransfer(item)} className="p-2 rounded-lg hover:bg-emerald-50 text-emerald-600"><ArrowRightLeft size={18} /></button>
-                            <button onClick={() => openModal(item)} className="p-2 rounded-lg hover:bg-gray-100 text-emerald-600"><Edit size={18} /></button>
-                            <button onClick={() => handleDelete(item.sku)} className="p-2 rounded-lg hover:bg-red-50 text-red-500"><Trash2 size={18}/></button>
+                        <td className="pl-4 pr-5 py-3.5">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <ActionBtn title="Add stock" onClick={() => openRestock(item)}><PackagePlus size={16} /></ActionBtn>
+                            <ActionBtn title="Transfer" onClick={() => openTransfer(item)}><ArrowRightLeft size={16} /></ActionBtn>
+                            <ActionBtn title="Edit" onClick={() => openModal(item)}><Edit size={16} /></ActionBtn>
+                            <ActionBtn title="Delete" tone="red" onClick={() => handleDelete(item.sku)}><Trash2 size={16} /></ActionBtn>
                           </div>
                         </td>
                       )}
@@ -680,79 +802,82 @@ export default function Stock() {
             </table>
           </div>
 
-          {/* Mobile Card View */}
-          <div className="md:hidden flex flex-col p-4 gap-4 bg-gray-50/30">
+          {/* Mobile cards */}
+          <div className="md:hidden divide-y divide-gray-100">
             {loading ? (
-              <div className="p-8 text-center text-gray-500">Loading...</div>
+              <div className="p-10 flex justify-center"><Loader2 className="animate-spin text-emerald-500" /></div>
             ) : items.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">No items found</div>
+              <div className="py-12 px-6 text-center">
+                <Boxes size={32} className="mx-auto text-gray-300" />
+                <p className="mt-2 font-semibold text-gray-700">{filtersOn ? 'No items match your filters' : 'No products yet'}</p>
+                {filtersOn && <button onClick={() => { setSearch(''); setCategoryFilter(''); }} className="mt-2 text-sm font-semibold text-emerald-600">Clear filters</button>}
+              </div>
             ) : (
               items.map((item) => (
-                <div key={item._id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex flex-col gap-4 relative">
-                  <div className="flex gap-4">
-                    {isAdmin && <input type="checkbox" checked={!!selected[item.sku]} onChange={() => toggleSelect(item)} aria-label={`Select ${item.itemName}`} className="w-5 h-5 mt-1 flex-shrink-0" />}
-                    {/* Image */}
-                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-gray-100 border border-gray-200 flex-shrink-0">
-                      {item.images && item.images[0] ? (
-                        <img src={assetUrl(item.images[0])} alt={item.itemName} loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-gray-400">
-                          <ImageIcon size={24} />
-                        </div>
-                      )}
-                    </div>
-                    {/* Item Info */}
-                    <div className="flex-1 min-w-0 pt-0.5">
-                      <div className="flex justify-between items-start gap-2">
-                        <h3 className="font-bold text-gray-900 leading-tight truncate">{item.itemName}</h3>
-                        <div className="font-bold text-emerald-600 flex-shrink-0 text-right">₹{item.price?.toLocaleString()}{perLabel(item) && <span className="text-xs font-normal text-gray-400">{perLabel(item)}</span>}<span className={`block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${item.gstIncluded ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>{item.gstIncluded ? 'Incl. GST' : '+5% GST'}</span></div>
+                <div key={item._id} className={`p-4 ${selected[item.sku] ? 'bg-emerald-50/60' : ''}`}>
+                  <div className="flex items-start gap-3">
+                    {isAdmin && <input type="checkbox" checked={!!selected[item.sku]} onChange={() => toggleSelect(item)} aria-label={`Select ${item.itemName}`} className="w-5 h-5 mt-3 flex-shrink-0" />}
+                    <Thumb item={item} size="w-14 h-14" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="font-semibold text-gray-900 leading-snug">{item.itemName}</p>
+                        <p className="font-semibold text-gray-900 tabular-nums whitespace-nowrap">₹{item.price?.toLocaleString('en-IN')}</p>
                       </div>
-                      <p className="text-xs text-gray-500 font-mono mt-1">{item.sku}</p>
-                      <p className="text-xs text-gray-400 capitalize mt-0.5">{item.category}</p>
+                      <div className="flex items-center justify-between gap-3 mt-0.5 text-xs text-gray-500">
+                        <span className="truncate"><span className="font-mono">{item.sku}</span> · <span className="capitalize">{item.category}</span></span>
+                        <span className="whitespace-nowrap">{perLabel(item)} {item.gstIncluded ? 'incl. GST' : '+GST'}</span>
+                      </div>
                     </div>
                   </div>
-
-                  {/* Divider */}
-                  <div className="h-px w-full bg-gray-100"></div>
-
-                  <div className="flex items-center justify-between">
-                    {/* Stock Badge */}
-                    <div>
-                      {isLowStock(item) ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-bold tracking-wide">
-                          <AlertCircle size={12}/> {formatStock(item.stock, item).toUpperCase()} LEFT
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold tracking-wide">
-                          {formatStock(item.stock, item).toUpperCase()} IN STOCK
-                        </span>
-                      )}
-                    </div>
-                    {/* Actions */}
-                    {isAdmin && <div className="flex items-center gap-2">
-                      <button onClick={() => openTransfer(item)} className="p-2 rounded-xl bg-gray-50 hover:bg-emerald-50 text-emerald-600 border border-gray-100 hover:border-emerald-200 transition-all active:scale-95">
-                        <ArrowRightLeft size={16} />
-                      </button>
-                      <button onClick={() => openModal(item)} className="p-2 rounded-xl bg-gray-50 hover:bg-emerald-50 text-emerald-600 border border-gray-100 hover:border-emerald-200 transition-all active:scale-95">
-                        <Edit size={16} />
-                      </button>
-                      <button onClick={() => handleDelete(item.sku)} className="p-2 rounded-xl bg-gray-50 hover:bg-red-50 text-red-500 border border-gray-100 hover:border-red-200 transition-all active:scale-95">
-                        <Trash2 size={16}/>
-                      </button>
-                    </div>}
+                  <div className="flex items-center justify-between gap-3 mt-3">
+                    <StockBadge item={item} />
+                    {isAdmin && (
+                      <div className="flex items-center gap-1.5">
+                        <ActionBtn title="Add stock" onClick={() => openRestock(item)}><PackagePlus size={16} /></ActionBtn>
+                        <ActionBtn title="Transfer" onClick={() => openTransfer(item)}><ArrowRightLeft size={16} /></ActionBtn>
+                        <ActionBtn title="Edit" onClick={() => openModal(item)}><Edit size={16} /></ActionBtn>
+                        <ActionBtn title="Delete" tone="red" onClick={() => handleDelete(item.sku)}><Trash2 size={16} /></ActionBtn>
+                      </div>
+                    )}
                   </div>
+                  {isAdmin && !viewingBranch && item.branchStocks?.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-3">
+                      {item.branchStocks.map((b) => (
+                        <span key={b.branchId} className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs">{b.branchName} <b className="text-gray-900">{formatStock(b.stock, item)}</b></span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))
             )}
           </div>
-          
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between px-6 py-4 border-t border-white/60">
-              <span className="text-sm text-gray-500">Page {page} of {totalPages}</span>
-              <div className="flex gap-2">
-                <button disabled={page <= 1} onClick={() => fetchItems(page - 1)} className="px-3 py-1 border rounded disabled:opacity-50 text-sm">Prev</button>
-                <button disabled={page >= totalPages} onClick={() => fetchItems(page + 1)} className="px-3 py-1 border rounded disabled:opacity-50 text-sm">Next</button>
-              </div>
+
+          {/* Footer / pagination */}
+          {!loading && total > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-t border-gray-100 bg-gray-50">
+              <p className="text-sm text-gray-500">
+                Showing <span className="font-semibold text-gray-900">{from}–{to}</span> of <span className="font-semibold text-gray-900">{total}</span> products
+              </p>
+              {totalPages > 1 && (
+                <nav className="flex items-center gap-1" aria-label="Pagination">
+                  <button disabled={page <= 1} onClick={() => fetchItems(page - 1)} aria-label="Previous page"
+                    className="w-9 h-9 inline-flex items-center justify-center border border-gray-200 bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-40">
+                    <ChevronLeft size={16} />
+                  </button>
+                  {pageNumbers.map((n, i) => n === '…'
+                    ? <span key={`g${i}`} className="w-9 text-center text-gray-400">…</span>
+                    : (
+                      <button key={n} onClick={() => fetchItems(n)} aria-current={n === page ? 'page' : undefined}
+                        className={`min-w-9 h-9 px-2 text-sm font-semibold tabular-nums ${n === page ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
+                        {n}
+                      </button>
+                    ))}
+                  <button disabled={page >= totalPages} onClick={() => fetchItems(page + 1)} aria-label="Next page"
+                    className="w-9 h-9 inline-flex items-center justify-center border border-gray-200 bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-40">
+                    <ChevronRight size={16} />
+                  </button>
+                </nav>
+              )}
             </div>
           )}
         </div>
@@ -809,11 +934,24 @@ export default function Stock() {
                           {over ? 'Exceeds available: ' : 'Available: '}{formatStock(available, item)}
                         </div>
                       </div>
-                      <input type="number" min="0" step={unitOf(item) === 'pcs' && priceQtyOf(item) === 1 ? '1' : '0.001'} value={bulk.qty[item.sku] ?? ''}
-                        onChange={(e) => setBulk({ ...bulk, qty: { ...bulk.qty, [item.sku]: e.target.value } })}
-                        placeholder={stockUnitLabel(item)}
-                        aria-label={`Quantity for ${item.itemName}`}
-                        className={`w-28 h-10 px-3 border outline-none ${over ? 'border-red-400' : 'border-gray-200'}`} />
+                      {/* The unit stays visible beside the box (a placeholder was cut off and vanished once typed) */}
+                      <div className="flex flex-col items-end shrink-0">
+                        <div className={`flex items-stretch h-10 border rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500/30 ${over ? 'border-red-400' : 'border-gray-200 focus-within:border-emerald-500'}`}>
+                          <input type="number" min="0" step={unitOf(item) === 'pcs' && priceQtyOf(item) === 1 ? '1' : '0.001'} value={bulk.qty[item.sku] ?? ''}
+                            onChange={(e) => setBulk({ ...bulk, qty: { ...bulk.qty, [item.sku]: e.target.value } })}
+                            placeholder="0" inputMode="decimal"
+                            aria-label={`Total ${unitOf(item)} of ${item.itemName}`}
+                            className="w-20 px-3 outline-none text-right tabular-nums bg-transparent" />
+                          <span className="flex items-center px-2.5 bg-gray-50 border-l border-gray-200 text-xs font-semibold text-gray-600 whitespace-nowrap">
+                            {unitOf(item)}
+                          </span>
+                        </div>
+                        <span className="mt-1 text-[11px] text-gray-500 whitespace-nowrap tabular-nums">
+                          {isPacked(item)
+                            ? (quantity > 0 ? `≈ ${Math.round(toPacks(quantity, item) * 10) / 10} packs` : 'total weight')
+                            : '\u00a0'}
+                        </span>
+                      </div>
                       <button type="button" onClick={() => toggleSelect(item)} aria-label={`Remove ${item.itemName}`} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50"><X size={16} /></button>
                     </div>
                   );
@@ -908,10 +1046,33 @@ export default function Stock() {
                 return <option key={b._id} value={b._id}>{b.name} (has {formatStock(held, transferItem)})</option>;
               })}
             </select>
-            <input type="number" min="0" step={unitOf(transferItem) === 'pcs' && priceQtyOf(transferItem) === 1 ? '1' : '0.001'} value={transfer.quantity}
-              onChange={(e) => setTransfer({ ...transfer, quantity: e.target.value })}
-              placeholder={`Quantity (${stockUnitLabel(transferItem)})`}
-              className="w-full h-12 px-4 rounded-xl border border-gray-200 focus:border-emerald-500 outline-none" />
+            {(() => {
+              const unit = unitOf(transferItem);
+              const available = transferAvailable();
+              const qty = Number(transfer.quantity) || 0;
+              const over = qty > r3(available) + 0.0005;
+              return (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label htmlFor="transfer-qty" className="text-sm font-semibold text-gray-700">Total {unit === 'pcs' ? 'quantity' : 'weight'} to transfer</label>
+                    <button type="button" onClick={() => setTransfer({ ...transfer, quantity: String(r3(available)) })}
+                      className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">Max {formatQty(r3(available), unit)}</button>
+                  </div>
+                  <div className={`flex items-stretch h-12 rounded-xl border overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500/30 ${over ? 'border-red-400' : 'border-gray-200 focus-within:border-emerald-500'}`}>
+                    <input id="transfer-qty" type="number" min="0" inputMode="decimal" autoFocus
+                      step={unit === 'pcs' ? '1' : '0.001'} value={transfer.quantity}
+                      onChange={(e) => setTransfer({ ...transfer, quantity: e.target.value })}
+                      placeholder="0"
+                      className="flex-1 min-w-0 px-4 outline-none tabular-nums bg-transparent" />
+                    <span className="flex items-center px-4 bg-gray-50 border-l border-gray-200 text-sm font-semibold text-gray-600">{unit}</span>
+                  </div>
+                  <p className={`mt-1.5 text-xs ${over ? 'text-red-600' : 'text-gray-500'}`}>
+                    {over ? `Only ${formatQty(r3(available), unit)} available` : `Available: ${formatQty(r3(available), unit)}`}
+                    {isPacked(transferItem) && qty > 0 && !over && ` · ≈ ${Math.round(toPacks(qty, transferItem) * 10) / 10} packs of ${formatQty(priceQtyOf(transferItem), unit)}`}
+                  </p>
+                </div>
+              );
+            })()}
             <button type="submit" disabled={submitting}
               className="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold disabled:opacity-60">
               {submitting ? 'Transferring...' : 'Transfer'}

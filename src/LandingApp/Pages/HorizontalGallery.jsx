@@ -2,7 +2,7 @@ import React, { useRef, useEffect } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { motion } from "framer-motion";
-import { Sparkles } from "lucide-react";
+import { Camera } from "lucide-react";
 
 // Import images
 import gsap1 from "../images/gsap1.webp";
@@ -73,7 +73,7 @@ const HorizontalGallery = () => {
               viewport={{ once: true }}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gray-100 text-gray-500 text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase mb-6 sm:mb-8 w-fit"
             >
-              <Sparkles className="w-4 h-4 text-primary-green" />
+              <Camera className="w-4 h-4 text-primary-green" />
               The Visual Journey
             </motion.div>
             <h2 className="font-outfit text-4xl sm:text-6xl md:text-8xl font-black text-gray-900 leading-[1.1] mb-6 sm:mb-8">

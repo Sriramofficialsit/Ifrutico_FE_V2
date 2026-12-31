@@ -3,7 +3,7 @@ import { useTheme } from '../Context/ThemeContext';
 import SalesAnalytics from '../Components/SalesAnalytics';
 import { Link } from 'react-router-dom';
 import { isLowStock } from '../utils/units';
-import { DollarSign, ShoppingCart, TrendingUp, AlertCircle, ArrowUpRight, Sparkles, Store, Crown, ChevronRight } from 'lucide-react';
+import { DollarSign, ShoppingCart, TrendingUp, AlertCircle, ArrowUpRight, Activity, Store, Crown, ChevronRight } from 'lucide-react';
 import { Line, Bar, Doughnut } from 'react-chartjs-2';
 import {
   Chart as ChartJS, CategoryScale, LinearScale,
@@ -329,7 +329,7 @@ export default function Dashboard() {
         <div className="rounded-xl bg-emerald-800 px-5 py-6 sm:px-8 sm:py-8 md:py-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-2 min-w-0">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-emerald-300" />
+              <Activity className="w-4 h-4 text-emerald-300" />
               <span className="text-xs font-semibold text-emerald-300 uppercase tracking-widest">Dashboard Overview</span>
             </div>
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight leading-tight" style={{ color: '#fff' }}>

@@ -1,7 +1,14 @@
 import React from "react";
 import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import footerImg from "../images/footer.webp";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, IceCreamCone } from "lucide-react";
+
+const MotionLink = motion.create(Link);
+const openEnquiry = (e) => {
+  e.preventDefault();
+  window.dispatchEvent(new CustomEvent("open-order-modal", { detail: { productName: "General Enquiry" } }));
+};
 
 const FooterBanner = () => {
   return (
@@ -35,7 +42,7 @@ const FooterBanner = () => {
           className="space-y-6"
         >
           <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md border border-white/20 rounded-full px-4 py-2 text-white text-xs font-bold tracking-widest uppercase mb-4">
-            <Sparkles className="w-4 h-4 text-mango-orange" />
+            <IceCreamCone className="w-4 h-4 text-mango-orange" />
             Join the Frutico Family
           </div>
           
@@ -48,24 +55,25 @@ const FooterBanner = () => {
           </p>
 
           <div className="pt-8 flex flex-col sm:flex-row items-center justify-center gap-6">
-            <motion.a
-              href="#contact-us"
+            <motion.button
+              type="button"
+              onClick={openEnquiry}
               className="px-10 py-5 bg-primary-green text-white rounded-full font-inter font-black text-lg shadow-2xl hover:bg-white hover:text-primary-green transition-all duration-300 flex items-center gap-3 group/btn"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
             >
               Order Now
               <ArrowRight className="w-5 h-5 group-hover/btn:translate-x-2 transition-transform" />
-            </motion.a>
+            </motion.button>
             
-            <motion.a
-              href="#dealership"
+            <MotionLink
+              to="/dealership"
               className="px-10 py-5 bg-white/10 backdrop-blur-md border border-white/30 text-white rounded-full font-inter font-black text-lg hover:bg-white/20 transition-all duration-300"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
             >
               Apply for Dealership
-            </motion.a>
+            </MotionLink>
           </div>
         </motion.div>
       </div>

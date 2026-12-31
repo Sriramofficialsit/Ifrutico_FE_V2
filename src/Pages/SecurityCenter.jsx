@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   ShieldAlert, Activity, Radar, Users, ScrollText, Ban, RefreshCw, Loader2, X, Globe, KeyRound,
   Bug, Lock, Gauge, Terminal, Pause, Play, Search, ShieldCheck, ChevronLeft, ChevronRight, Crosshair,
-  AlertTriangle, Info, Sparkles, EyeOff,
+  AlertTriangle, Info, ScanSearch, EyeOff,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '../utils/api';
@@ -22,8 +22,8 @@ const TABS = [
   { id: 'logs', label: 'Event Logs', icon: ScrollText },
   { id: 'blocks', label: 'Blocklist', icon: Ban },
 ];
-const LEVEL_COLOR = { info: '#94a3b8', low: '#38bdf8', elevated: '#f5b83d', medium: '#f5b83d', high: '#ff7a45', critical: '#ff3d6e' };
-const riskColor = (score) => (score >= 70 ? LEVEL_COLOR.critical : score >= 40 ? LEVEL_COLOR.high : score >= 15 ? LEVEL_COLOR.elevated : '#2ee6a6');
+const LEVEL_COLOR = { info: '#64748b', low: '#0ea5e9', elevated: '#f59e0b', medium: '#f59e0b', high: '#f97316', critical: '#e11d48' };
+const riskColor = (score) => (score >= 70 ? LEVEL_COLOR.critical : score >= 40 ? LEVEL_COLOR.high : score >= 15 ? LEVEL_COLOR.elevated : '#00754A');
 const SEV_ICON = { info: Info, low: Info, medium: AlertTriangle, high: ShieldAlert, critical: Bug };
 const BLOCK_DURATIONS = [
   { h: 1, label: '1 hour' }, { h: 24, label: '24 hours' }, { h: 168, label: '7 days' }, { h: 720, label: '30 days' }, { h: 0, label: 'Permanent' },
@@ -34,7 +34,7 @@ const POSTURE = {
   high: { word: 'Under threat', title: 'Threats detected', sub: 'At least one source is behaving like an attacker. Review it and block it if it isn’t one of your staff.' },
   critical: { word: 'Active attack', title: 'Active attack in progress', sub: 'Someone is scanning or trying to break in right now. Open the top threat and block it.' },
 };
-const AVATAR_GRADS = ['#2ee6a6,#38bdf8', '#a78bfa,#f472b6', '#38bdf8,#818cf8', '#f5b83d,#fb7185', '#34d399,#a3e635'];
+const AVATAR_GRADS = ['#00754A,#34c38f', '#7c3aed,#db2777', '#0284c7,#6366f1', '#d97706,#e11d48', '#059669,#65a30d'];
 
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
@@ -154,27 +154,27 @@ function Timeline({ data: raw, hours, minutes }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="soc-chart" preserveAspectRatio="none" role="img" aria-label="Requests, warnings and threats over time">
       <defs>
-        <linearGradient id="socTot" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#38bdf8" stopOpacity="0.45" /><stop offset="100%" stopColor="#38bdf8" stopOpacity="0" /></linearGradient>
-        <linearGradient id="socWarn" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#f5b83d" stopOpacity="0.5" /><stop offset="100%" stopColor="#f5b83d" stopOpacity="0" /></linearGradient>
-        <linearGradient id="socThr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff3d6e" stopOpacity="0.65" /><stop offset="100%" stopColor="#ff3d6e" stopOpacity="0.05" /></linearGradient>
+        <linearGradient id="socTot" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.45" /><stop offset="100%" stopColor="#0ea5e9" stopOpacity="0" /></linearGradient>
+        <linearGradient id="socWarn" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#f59e0b" stopOpacity="0.5" /><stop offset="100%" stopColor="#f59e0b" stopOpacity="0" /></linearGradient>
+        <linearGradient id="socThr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#e11d48" stopOpacity="0.65" /><stop offset="100%" stopColor="#e11d48" stopOpacity="0.05" /></linearGradient>
       </defs>
       {[0.25, 0.5, 0.75, 1].map((f) => (
         <g key={f}>
-          <line x1={L} x2={W} y1={y(max * f)} y2={y(max * f)} stroke="rgba(148,163,184,0.12)" strokeDasharray="4 6" />
-          <text x={L - 6} y={y(max * f) + 3} fill="#5b6b80" fontSize="10" textAnchor="end">{Math.round(max * f)}</text>
+          <line x1={L} x2={W} y1={y(max * f)} y2={y(max * f)} stroke="rgba(100,116,139,0.22)" strokeDasharray="4 6" />
+          <text x={L - 6} y={y(max * f) + 3} style={{ fill: 'var(--soc-faint)' }} fontSize="10" textAnchor="end">{Math.round(max * f)}</text>
         </g>
       ))}
       <path d={area(total)} fill="url(#socTot)" />
-      <path d={smooth(total)} fill="none" stroke="#38bdf8" strokeWidth="2" />
+      <path d={smooth(total)} fill="none" stroke="#0ea5e9" strokeWidth="2" />
       <path d={area(warn)} fill="url(#socWarn)" />
       <path d={area(threat)} fill="url(#socThr)" />
-      <path d={smooth(threat)} fill="none" stroke="#ff3d6e" strokeWidth="2" />
+      <path d={smooth(threat)} fill="none" stroke="#e11d48" strokeWidth="2" />
       {data.map((d, i) => (
         <g key={`${d.at}-${i}`}>
           <title>{`${stamp(d.at)} — ${d.total} requests, ${d.warnings} warnings, ${d.threats} threats`}</title>
           <rect x={x(i) - (W - L) / n / 2} y={T} width={(W - L) / n} height={H - B - T} fill="transparent" />
-          {d.threats > 0 && <circle cx={x(i)} cy={y(d.threats)} r="3.5" fill="#ff3d6e" stroke="#060a13" strokeWidth="1.5" />}
-          {i % every === 0 && <text x={x(i)} y={H - 6} fill="#5b6b80" fontSize="10" textAnchor="middle">{label(d.at)}</text>}
+          {d.threats > 0 && <circle cx={x(i)} cy={y(d.threats)} r="3.5" fill="#e11d48" style={{ stroke: 'var(--soc-panel)' }} strokeWidth="1.5" />}
+          {i % every === 0 && <text x={x(i)} y={H - 6} style={{ fill: 'var(--soc-faint)' }} fontSize="10" textAnchor="middle">{label(d.at)}</text>}
         </g>
       ))}
     </svg>
@@ -189,7 +189,7 @@ function SeverityDonut({ severities }) {
   return (
     <div className="soc-donut-wrap">
       <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label="Severity mix">
-        <circle cx="66" cy="66" r={R} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="14" />
+        <circle cx="66" cy="66" r={R} fill="none" style={{ stroke: 'var(--soc-panel-3)' }} strokeWidth="14" />
         {total > 0 && severities.filter((s) => s.count).map((s) => {
           const len = (s.count / total) * C;
           const el = (
@@ -199,8 +199,8 @@ function SeverityDonut({ severities }) {
           offset += len;
           return el;
         })}
-        <text x="66" y="63" textAnchor="middle" fill="#fff" fontSize="22" fontWeight="700">{num(total)}</text>
-        <text x="66" y="81" textAnchor="middle" fill="#94a3b8" fontSize="11">events</text>
+        <text x="66" y="63" textAnchor="middle" style={{ fill: 'var(--soc-text)' }} fontSize="22" fontWeight="700">{num(total)}</text>
+        <text x="66" y="81" textAnchor="middle" style={{ fill: 'var(--soc-dim)' }} fontSize="11">events</text>
       </svg>
       <div style={{ display: 'grid', gap: 8, flex: 1, minWidth: 140 }}>
         {severities.map((s) => (
@@ -222,26 +222,26 @@ function Overview({ data, hours, openIp, openUser, askBlock }) {
   return (
     <div className="soc-grid" style={{ gap: 16 }}>
       <div className="soc-grid soc-grid-stats">
-        <Stat icon={<Activity size={17} />} label="Events" value={num(t.requests)} sub={`from ${num(t.uniqueIps)} IP addresses`} tone="#38bdf8" />
-        <Stat icon={<Users size={17} />} label="Active users" value={num(t.activeUsers)} sub="signed-in accounts" tone="#a78bfa" />
+        <Stat icon={<Activity size={17} />} label="Events" value={num(t.requests)} sub={`from ${num(t.uniqueIps)} IP addresses`} tone="#0ea5e9" />
+        <Stat icon={<Users size={17} />} label="Active users" value={num(t.activeUsers)} sub="signed-in accounts" tone="#8b5cf6" />
         <Stat icon={<KeyRound size={17} />} label="Failed sign-ins" value={num(t.failedLogins)} sub="wrong password or OTP" tone={LEVEL_COLOR.medium} />
         <Stat icon={<Lock size={17} />} label="Access denied" value={num(t.forbidden)} sub="tried admin-only pages" tone={LEVEL_COLOR.high} />
         <Stat icon={<Crosshair size={17} />} label="Scanner probes" value={num(t.probes)} sub="looking for weak spots" tone={LEVEL_COLOR.high} />
         <Stat icon={<Bug size={17} />} label="Attack payloads" value={num(t.attacks)} sub="XSS · SQL · NoSQL injection" tone={LEVEL_COLOR.critical} />
         <Stat icon={<ShieldAlert size={17} />} label="High-risk IPs" value={num(t.highRiskIps)} sub="not blocked yet" tone={LEVEL_COLOR.critical} />
-        <Stat icon={<Ban size={17} />} label="Blocked IPs" value={num(t.blockedIps)} sub="refused at the door" tone="#2ee6a6" />
+        <Stat icon={<Ban size={17} />} label="Blocked IPs" value={num(t.blockedIps)} sub="refused at the door" tone="#00754A" />
       </div>
 
       <div className="soc-grid soc-grid-2">
         <div className="soc-panel soc-fade">
           <div className="soc-panel-h" style={{ flexWrap: 'wrap' }}>
-            <PanelTitle icon={Activity} tone="#38bdf8">Traffic &amp; threats</PanelTitle>
-            <span className="soc-legend"><span><i style={{ background: '#38bdf8' }} />Traffic</span><span><i style={{ background: '#f5b83d' }} />Warnings</span><span><i style={{ background: '#ff3d6e' }} />Threats</span></span>
+            <PanelTitle icon={Activity} tone="#0ea5e9">Traffic &amp; threats</PanelTitle>
+            <span className="soc-legend"><span><i style={{ background: '#0ea5e9' }} />Traffic</span><span><i style={{ background: '#f59e0b' }} />Warnings</span><span><i style={{ background: '#e11d48' }} />Threats</span></span>
           </div>
           <div className="soc-panel-b"><Timeline data={data.timeline} hours={hours} minutes={data.bucketMinutes} /></div>
         </div>
         <div className="soc-panel soc-fade">
-          <div className="soc-panel-h"><PanelTitle icon={Gauge} tone="#a78bfa">Severity mix</PanelTitle></div>
+          <div className="soc-panel-h"><PanelTitle icon={Gauge} tone="#8b5cf6">Severity mix</PanelTitle></div>
           <div className="soc-panel-b">
             <SeverityDonut severities={data.severities} />
             <div style={{ height: 1, background: 'var(--soc-line)', margin: '18px 0 12px' }} />
@@ -249,7 +249,7 @@ function Overview({ data, hours, openIp, openUser, askBlock }) {
             {data.categories.slice(0, 6).map((c) => (
               <div className="soc-hbar" key={c.category}>
                 <span className="soc-dim" style={{ textTransform: 'capitalize' }}>{c.category}</span>
-                <div className="soc-hbar-track"><div className="soc-hbar-fill" style={{ width: `${(c.count / catMax) * 100}%`, background: ['attack', 'recon'].includes(c.category) ? 'linear-gradient(90deg,#ff7a45,#ff3d6e)' : 'linear-gradient(90deg,#2ee6a6,#38bdf8)' }} /></div>
+                <div className="soc-hbar-track"><div className="soc-hbar-fill" style={{ width: `${(c.count / catMax) * 100}%`, background: ['attack', 'recon'].includes(c.category) ? 'linear-gradient(90deg,#f97316,#e11d48)' : 'linear-gradient(90deg,#00754A,#0ea5e9)' }} /></div>
                 <span style={{ textAlign: 'right', fontWeight: 600 }}>{num(c.count)}</span>
               </div>
             ))}
@@ -259,7 +259,7 @@ function Overview({ data, hours, openIp, openUser, askBlock }) {
 
       <div className="soc-grid soc-grid-2">
         <div className="soc-panel soc-fade">
-          <div className="soc-panel-h"><PanelTitle icon={Crosshair} tone="#ff3d6e">Top threat sources</PanelTitle></div>
+          <div className="soc-panel-h"><PanelTitle icon={Crosshair} tone="#e11d48">Top threat sources</PanelTitle></div>
           {data.topThreats.length === 0 ? (
             <Empty art={<AllClear />} title="No hostile sources" text={`Nobody has probed, attacked or brute-forced the app in ${WINDOW_WORDS[hours] || 'this window'}.`} />
           ) : (
@@ -292,7 +292,7 @@ function Overview({ data, hours, openIp, openUser, askBlock }) {
           )}
         </div>
         <div className="soc-panel soc-fade">
-          <div className="soc-panel-h"><PanelTitle icon={ShieldAlert} tone="#f5b83d">Latest alerts</PanelTitle><span className="soc-faint" style={{ fontSize: 12 }}>{data.alerts.length}</span></div>
+          <div className="soc-panel-h"><PanelTitle icon={ShieldAlert} tone="#f59e0b">Latest alerts</PanelTitle><span className="soc-faint" style={{ fontSize: 12 }}>{data.alerts.length}</span></div>
           <div style={{ maxHeight: 440, overflowY: 'auto' }}>
             {data.alerts.length === 0 ? <Empty art={<AllClear size={96} />} title="All quiet" text="No warnings or threats in this window." /> : data.alerts.map((a) => {
               const Icon = SEV_ICON[a.severity] || Info;
@@ -400,7 +400,7 @@ function IpTable({ hours, refreshKey, openIp, askBlock, unblock }) {
   return (
     <div className="soc-panel soc-fade">
       <div className="soc-panel-h" style={{ flexWrap: 'wrap' }}>
-        <PanelTitle icon={Radar} tone="#38bdf8">Source IPs {rows && <span className="soc-faint" style={{ fontWeight: 400 }}>· {rows.length}</span>}</PanelTitle>
+        <PanelTitle icon={Radar} tone="#0ea5e9">Source IPs {rows && <span className="soc-faint" style={{ fontWeight: 400 }}>· {rows.length}</span>}</PanelTitle>
         <div className="soc-controls">
           <div className="soc-search"><Search size={14} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search IP, person or device" style={{ width: 220 }} aria-label="Search IPs" /></div>
           <select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Risk level">
@@ -480,7 +480,7 @@ function People({ hours, refreshKey, openUser }) {
           <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
             <Avatar name={u.name} size={44} />
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontWeight: 700, color: '#fff', fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name}</div>
+              <div style={{ fontWeight: 700, color: 'var(--soc-text)', fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name}</div>
               <div className="soc-faint" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.email}</div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end', flexShrink: 0 }}>
@@ -494,8 +494,8 @@ function People({ hours, refreshKey, openUser }) {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, textAlign: 'center' }}>
             {[['Events', u.requests], ['Changes', u.writes], ['IPs', u.ips.length], ['Denied', u.forbidden]].map(([k, v]) => (
-              <div key={k} style={{ padding: '8px 4px', borderRadius: 10, background: 'rgba(255,255,255,0.03)' }}>
-                <div style={{ fontSize: 16, fontWeight: 700, color: k === 'Denied' && v ? LEVEL_COLOR.high : '#fff' }}>{num(v)}</div>
+              <div key={k} style={{ padding: '8px 4px', borderRadius: 10, background: 'var(--soc-panel-2)' }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: k === 'Denied' && v ? LEVEL_COLOR.high : 'var(--soc-text)' }}>{num(v)}</div>
                 <div className="soc-faint" style={{ fontSize: 10 }}>{k}</div>
               </div>
             ))}
@@ -537,7 +537,7 @@ function Logs({ hours, refreshKey, openIp, openUser }) {
   return (
     <div className="soc-panel soc-fade">
       <div className="soc-panel-h" style={{ flexWrap: 'wrap' }}>
-        <PanelTitle icon={ScrollText} tone="#a78bfa">Event log <span className="soc-faint" style={{ fontWeight: 400 }}>· {num(total)}</span></PanelTitle>
+        <PanelTitle icon={ScrollText} tone="#8b5cf6">Event log <span className="soc-faint" style={{ fontWeight: 400 }}>· {num(total)}</span></PanelTitle>
         <div className="soc-controls">
           <div className="soc-search"><Search size={14} /><input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder="Search activity, path, IP, email" style={{ width: 240 }} aria-label="Search events" /></div>
           <select value={f.minSeverity} onChange={(e) => set('minSeverity', e.target.value)} aria-label="Minimum severity">
@@ -606,7 +606,7 @@ function Blocklist({ refreshKey, askBlock, unblock, openIp }) {
         onSubmit={(e) => { e.preventDefault(); if (ip.trim()) askBlock(ip.trim(), 'Manual block'); }}>
         <Firewall size={84} />
         <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-          <div style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>Block an IP address</div>
+          <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--soc-text)' }}>Block an IP address</div>
           <div className="soc-dim" style={{ fontSize: 13, margin: '4px 0 12px' }}>Every request from it will be refused — website, dashboard and API.</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="e.g. 203.0.113.9 or 2001:db8::1" aria-label="IP address to block" style={{ flex: '1 1 220px' }} />
@@ -615,8 +615,8 @@ function Blocklist({ refreshKey, askBlock, unblock, openIp }) {
         </div>
       </form>
       <div className="soc-panel soc-fade">
-        <div className="soc-panel-h"><PanelTitle icon={Ban} tone="#ff3d6e">Active blocks {rows && <span className="soc-faint" style={{ fontWeight: 400 }}>· {rows.length}</span>}</PanelTitle></div>
-        {!rows ? <Loading rows={3} /> : rows.length === 0 ? <Empty art={<Firewall tone="#2ee6a6" />} title="No IPs blocked" text="When you block a source from a dossier or the IP list, it shows up here." /> : (
+        <div className="soc-panel-h"><PanelTitle icon={Ban} tone="#e11d48">Active blocks {rows && <span className="soc-faint" style={{ fontWeight: 400 }}>· {rows.length}</span>}</PanelTitle></div>
+        {!rows ? <Loading rows={3} /> : rows.length === 0 ? <Empty art={<Firewall tone="#00754A" />} title="No IPs blocked" text="When you block a source from a dossier or the IP list, it shows up here." /> : (
           <div className="soc-table-wrap">
             <table className="soc-table">
               <thead><tr><th>IP address</th><th>Reason</th><th>Blocked by</th><th>Since</th><th>Expires</th><th>Refused</th><th /></tr></thead>
@@ -643,12 +643,12 @@ function Blocklist({ refreshKey, askBlock, unblock, openIp }) {
 
 // ---------------------------------------------------------------- Dossier (IP or person)
 function Report({ a }) {
-  const c = a.level === 'low' ? '#2ee6a6' : LEVEL_COLOR[a.level] || '#2ee6a6';
+  const c = a.level === 'low' ? '#00754A' : LEVEL_COLOR[a.level] || '#00754A';
   return (
     <div className="soc-report soc-fade" style={{ borderColor: `${c}66` }}>
       <div className="soc-report-h">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span className="soc-stat-ico" style={{ '--tone': c, width: 42, height: 42, borderRadius: 13 }}><Sparkles size={19} /></span>
+          <span className="soc-stat-ico" style={{ '--tone': c, width: 42, height: 42, borderRadius: 13 }}><ScanSearch size={19} /></span>
           <div>
             <div className="soc-faint" style={{ fontSize: 12 }}>Analyst assessment</div>
             <div className="soc-verdict" style={{ color: c }}>{a.verdict}</div>
@@ -696,7 +696,7 @@ function Dossier({ target, hours, refreshKey, close, openIp, openUser, askBlock,
   }, [close]);
 
   const isIp = target.kind === 'ip';
-  const tone = d?.assessment ? (d.assessment.level === 'low' ? '#2ee6a6' : LEVEL_COLOR[d.assessment.level]) : isIp ? '#38bdf8' : '#a78bfa';
+  const tone = d?.assessment ? (d.assessment.level === 'low' ? '#00754A' : LEVEL_COLOR[d.assessment.level]) : isIp ? '#0ea5e9' : '#8b5cf6';
   return createPortal(
     <div className="soc-drawer-bg" onClick={close}>
       <aside className="soc soc-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={isIp ? `IP dossier ${target.id}` : 'Person dossier'}>
@@ -705,7 +705,7 @@ function Dossier({ target, hours, refreshKey, close, openIp, openUser, askBlock,
             {isIp ? <GlobeNode tone={tone} /> : <PersonPrint tone={tone} />}
             <div style={{ minWidth: 0 }}>
               <div className="soc-faint" style={{ fontSize: 12 }}>{isIp ? 'IP dossier' : 'Person dossier'} · {WINDOW_WORDS[hours] || `${hours}h`}</div>
-              <div style={{ fontSize: 24, fontWeight: 700, color: '#fff', letterSpacing: '-0.02em', overflowWrap: 'anywhere', fontFamily: isIp ? 'var(--soc-mono)' : undefined }}>
+              <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--soc-text)', letterSpacing: '-0.02em', overflowWrap: 'anywhere', fontFamily: isIp ? 'var(--soc-mono)' : undefined }}>
                 {isIp ? target.id : d?.user?.name || '…'}
               </div>
               {d && isIp && (
@@ -748,7 +748,7 @@ function Dossier({ target, hours, refreshKey, close, openIp, openUser, askBlock,
 
             {isIp && d.accounts?.length > 0 && (
               <div className="soc-panel">
-                <div className="soc-panel-h"><PanelTitle icon={Users} tone="#a78bfa">Accounts used from this IP</PanelTitle></div>
+                <div className="soc-panel-h"><PanelTitle icon={Users} tone="#8b5cf6">Accounts used from this IP</PanelTitle></div>
                 <div className="soc-panel-b" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {d.accounts.map((a) => (
                     <button type="button" key={a.id} className="soc-btn" style={{ height: 44, paddingLeft: 6 }} onClick={() => openUser(a.id)}>
@@ -760,14 +760,14 @@ function Dossier({ target, hours, refreshKey, close, openIp, openUser, askBlock,
             )}
             {isIp && d.stats.emails?.length > 0 && (
               <div className="soc-panel">
-                <div className="soc-panel-h"><PanelTitle icon={KeyRound} tone="#f5b83d">Accounts targeted at sign-in</PanelTitle></div>
+                <div className="soc-panel-h"><PanelTitle icon={KeyRound} tone="#f59e0b">Accounts targeted at sign-in</PanelTitle></div>
                 <div className="soc-panel-b" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{d.stats.emails.map((e) => <span key={e} className="soc-tag new">{e}</span>)}</div>
               </div>
             )}
 
             {!isIp && d.sources?.length > 0 && (
               <div className="soc-panel">
-                <div className="soc-panel-h"><PanelTitle icon={Globe} tone="#38bdf8">Where they connected from</PanelTitle></div>
+                <div className="soc-panel-h"><PanelTitle icon={Globe} tone="#0ea5e9">Where they connected from</PanelTitle></div>
                 <div className="soc-table-wrap">
                   <table className="soc-table">
                     <thead><tr><th>IP</th><th>Device</th><th>Events</th><th>Last</th><th /></tr></thead>
@@ -789,14 +789,14 @@ function Dossier({ target, hours, refreshKey, close, openIp, openUser, askBlock,
             )}
 
             <div className="soc-panel">
-              <div className="soc-panel-h"><PanelTitle icon={Activity} tone="#2ee6a6">What they did</PanelTitle></div>
+              <div className="soc-panel-h"><PanelTitle icon={Activity} tone="#00754A">What they did</PanelTitle></div>
               <div className="soc-panel-b">
                 {d.topActions.map((a) => {
                   const bad = /Access denied|probe|payload|Failed|Rate limit|wrong/i.test(a.action);
                   return (
                     <div key={a.action} className="soc-hbar" style={{ gridTemplateColumns: 'minmax(0,1fr) 120px 40px' }}>
                       <span style={{ overflowWrap: 'anywhere', fontSize: 13 }}>{a.action}</span>
-                      <div className="soc-hbar-track"><div className="soc-hbar-fill" style={{ width: `${(a.count / d.topActions[0].count) * 100}%`, background: bad ? 'linear-gradient(90deg,#ff7a45,#ff3d6e)' : 'linear-gradient(90deg,#2ee6a6,#38bdf8)' }} /></div>
+                      <div className="soc-hbar-track"><div className="soc-hbar-fill" style={{ width: `${(a.count / d.topActions[0].count) * 100}%`, background: bad ? 'linear-gradient(90deg,#f97316,#e11d48)' : 'linear-gradient(90deg,#00754A,#0ea5e9)' }} /></div>
                       <span style={{ textAlign: 'right', fontWeight: 600 }}>{a.count}</span>
                     </div>
                   );
@@ -838,7 +838,7 @@ function BlockDialog({ ip, reason: initialReason, onCancel, onDone }) {
     <div className="soc-modal-bg" onClick={onCancel}>
       <form className="soc soc-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit} role="dialog" aria-modal="true" aria-label={`Block ${ip}`}>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}><Firewall size={110} /></div>
-        <div style={{ textAlign: 'center', fontSize: 20, fontWeight: 700, color: '#fff' }}>Block this IP?</div>
+        <div style={{ textAlign: 'center', fontSize: 20, fontWeight: 700, color: 'var(--soc-text)' }}>Block this IP?</div>
         <div style={{ textAlign: 'center', margin: '6px 0 14px' }}><span className="soc-ip" style={{ fontSize: 16, cursor: 'default' }}>{ip}</span></div>
         <p className="soc-dim" style={{ fontSize: 13, marginBottom: 18, lineHeight: 1.55, textAlign: 'center' }}>
           Every request from this address will be refused. Staff on the same network (shop Wi-Fi, mobile carrier) would be locked out too.
@@ -906,7 +906,7 @@ export default function SecurityCenter() {
   }, [hours, refreshKey]);
 
   const level = overview?.posture?.level || 'low';
-  const pc = level === 'low' ? '#2ee6a6' : LEVEL_COLOR[level];
+  const pc = level === 'low' ? '#00754A' : LEVEL_COLOR[level];
   const P = POSTURE[level];
   const t = overview?.totals;
 

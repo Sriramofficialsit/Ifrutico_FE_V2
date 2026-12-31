@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Helmet } from "react-helmet";
 import Marquee from "react-fast-marquee";
 import Testicard from "../Components/Testicard";
 import FeedbackForm from "../Components/FeedbackForm";
-import { Sparkles, MessageSquarePlus } from "lucide-react";
+import { Heart, MessageSquarePlus } from "lucide-react";
 
 const API = `/api/testimonials/approved`;
 
@@ -43,14 +42,6 @@ const Testimonial = () => {
       {/* Background decoration */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[800px] bg-primary-green/5 rounded-full blur-[120px] -z-10" />
 
-      <Helmet>
-        <title>Frutico - Natural Fruit Ice Cream & Dairy Products</title>
-        <meta
-          name="description"
-          content="Hear what our customers say about Frutico's natural ice creams. Enjoy real fruit flavors and premium ingredients."
-        />
-      </Helmet>
-
       <div className="relative z-10">
         <div className="text-center max-w-3xl mx-auto mb-16 sm:mb-20 px-4">
           <motion.div
@@ -59,7 +50,7 @@ const Testimonial = () => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
           >
-            <Sparkles className="w-4 h-4" />
+            <Heart className="w-4 h-4" />
             Testimonials
           </motion.div>
           <motion.h2

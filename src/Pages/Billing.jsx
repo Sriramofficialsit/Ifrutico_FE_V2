@@ -66,8 +66,11 @@ function ProductThumb({ product, className }) {
   return src && !broken ? (
     <img src={assetUrl(src)} alt={product.itemName} loading="lazy" onError={() => setBroken(true)} className={`object-cover ${className}`} />
   ) : (
-    <div className={`flex items-center justify-center bg-emerald-50 text-emerald-700/40 ${className}`}>
-      <IceCreamCone size={28} strokeWidth={1.5} />
+    <div className={`relative flex items-center justify-center bg-emerald-50 text-emerald-700/40 overflow-hidden ${className}`}>
+      <span className="absolute -right-1 -bottom-4 text-[5.5rem] leading-none font-black text-emerald-700/10 select-none" aria-hidden="true">
+        {(product.itemName || '?').trim().charAt(0).toUpperCase()}
+      </span>
+      <IceCreamCone size={26} strokeWidth={1.5} className="relative" />
     </div>
   );
 }
@@ -711,24 +714,28 @@ export default function Billing({ mode = 'retail' }) {
     <div className="animate-fade-in-up">
       <div ref={layoutRef} className="mx-auto max-w-screen-2xl space-y-4 sm:space-y-6">
         {/* Header */}
-        <ModeTabs current={mode} />
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div className="space-y-2">
-            <h1 className="text-2xl sm:text-3xl xl:text-4xl font-bold tracking-tight text-gray-900 flex items-center gap-3">
-              <span className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-emerald-700 text-white flex items-center justify-center shrink-0"><modeInfo.icon size={20} /></span>
-              {modeInfo.title}
-            </h1>
-            <p className="text-sm text-gray-500">
-              {modeInfo.blurb}
-              {mode === 'event' && <> · Box size comes from the product; enter the number of boxes and the actual total weight</>}
-              {mode === 'stall' && <> · {scoopGrams} g per scoop · pcs items by the piece</>}
-              {!isRetail && user?.role === 'admin' && <> · <Link to="/settings#billing-units" className="font-medium text-emerald-700 hover:underline">Change units</Link></>}
-            </p>
-            <Steps current={1} />
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
+          <div className="p-4 sm:p-5 flex items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><modeInfo.icon size={22} /></span>
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 leading-tight">{modeInfo.title}</h1>
+                <p className="mt-0.5 text-xs sm:text-sm text-gray-500">
+                  {modeInfo.blurb}
+                  {mode === 'event' && <> · Box size comes from the product; enter the number of boxes and the actual total weight</>}
+                  {mode === 'stall' && <> · {scoopGrams} g per scoop · pcs items by the piece</>}
+                  {!isRetail && user?.role === 'admin' && <> · <Link to="/settings#billing-units" className="font-medium text-emerald-700 hover:underline">Change units</Link></>}
+                </p>
+              </div>
+            </div>
+            <div className="hidden lg:flex flex-wrap justify-end gap-2 text-xs font-medium whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-50 border border-gray-100 text-gray-600"><Calendar size={14} /> {today}</span>
+              {user?.name && <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-50 border border-gray-100 text-gray-600"><UserRound size={14} /> {user.name}</span>}
+            </div>
           </div>
-          <div className="hidden lg:flex flex-wrap gap-2 text-xs font-medium whitespace-nowrap">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-gray-200 text-gray-600"><Calendar size={14} /> {today}</span>
-            {user?.name && <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-gray-200 text-gray-600"><UserRound size={14} /> {user.name}</span>}
+          <div className="px-4 sm:px-5 py-3 border-t border-gray-100 bg-gray-50/60 rounded-b-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <ModeTabs current={mode} />
+            <Steps current={1} />
           </div>
         </div>
 
@@ -763,25 +770,32 @@ export default function Billing({ mode = 'retail' }) {
                 )}
               </div>
 
+              <div className="flex items-center gap-3">
               {categories.length > 1 && (
-                <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="flex-1 min-w-0 flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {['all', ...categories].map((c) => (
                     <button
                       key={c}
                       type="button"
                       onClick={() => setCategory(c)}
-                      className={`shrink-0 px-4 h-9 text-sm font-medium capitalize border transition-colors ${category === c ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-gray-400'}`}
+                      className={`shrink-0 px-4 h-9 text-sm font-medium capitalize border transition-colors ${category === c ? 'bg-emerald-700 border-emerald-700 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-emerald-500 hover:text-emerald-700'}`}
                     >
                       {c === 'all' ? 'All' : c}
                     </button>
                   ))}
                 </div>
               )}
+              {!loadingProducts && (
+                <span className="ml-auto shrink-0 pb-1 text-xs font-medium text-gray-400 tabular-nums">
+                  {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'}
+                </span>
+              )}
+              </div>
             </div>
 
             <div className="p-3 sm:p-5">
               {loadingProducts ? (
-                <div className="grid gap-2.5 sm:gap-3 grid-cols-[repeat(auto-fill,minmax(min(9.5rem,calc(50%_-_0.375rem)),1fr))]">
+                <div className="grid gap-2.5 sm:gap-3 grid-cols-[repeat(auto-fill,minmax(min(11rem,calc(50%_-_0.375rem)),1fr))]">
                   {Array.from({ length: 8 }).map((_, i) => (
                     <div key={i} className="rounded-xl border border-gray-100 overflow-hidden animate-pulse">
                       <div className="aspect-[4/3] bg-gray-100" />
@@ -800,7 +814,7 @@ export default function Billing({ mode = 'retail' }) {
                   </p>
                 </div>
               ) : (
-                <div className="grid gap-2.5 sm:gap-3 grid-cols-[repeat(auto-fill,minmax(min(9.5rem,calc(50%_-_0.375rem)),1fr))]">
+                <div className="grid gap-2.5 sm:gap-3 grid-cols-[repeat(auto-fill,minmax(min(11rem,calc(50%_-_0.375rem)),1fr))]">
                   {filteredProducts.map((p) => {
                     const out = isOut(p);
                     const inBill = lineInBill(p._id);
@@ -810,30 +824,36 @@ export default function Billing({ mode = 'retail' }) {
                         type="button"
                         onClick={() => addItem(p)}
                         disabled={out}
-                        className={`sb-square group relative text-left bg-white border overflow-hidden transition-all ${inBill ? 'border-emerald-600 ring-2 ring-emerald-600/20' : 'border-gray-200 hover:border-emerald-500 hover:-translate-y-0.5'} ${out ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        className={`sb-square group relative flex flex-col text-left bg-white border rounded-2xl overflow-hidden transition-all duration-200 ${inBill ? 'border-emerald-600 ring-2 ring-emerald-600/15 shadow-sm' : 'border-gray-200 hover:border-emerald-400 hover:shadow-md hover:-translate-y-0.5'} ${out ? 'opacity-55 cursor-not-allowed hover:translate-y-0' : ''}`}
                       >
-                        <div className="relative aspect-[4/3] bg-gray-50 overflow-hidden">
+                        <div className="relative aspect-[16/10] bg-gray-50 overflow-hidden">
                           <ProductThumb product={p} className="w-full h-full transition-transform duration-300 group-hover:scale-105" />
                           {inBill && (
-                            <span className="absolute top-2 right-2 min-w-[1.75rem] h-7 px-2 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shadow">
+                            <span className="absolute top-2 right-2 min-w-[1.75rem] h-7 px-2.5 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shadow">
                               {lineCountLabel(mode, inBill, config)}
                             </span>
                           )}
+                          {p.category && <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-white/90 text-[10px] font-semibold uppercase tracking-wider text-gray-600">{p.category}</span>}
                           {out && <span className="absolute inset-x-0 bottom-0 bg-gray-900/80 text-white text-[11px] font-semibold uppercase tracking-wider text-center py-1">Out of stock</span>}
                         </div>
-                        <div className="p-2.5 sm:p-3">
+                        <div className="flex-1 flex flex-col p-3">
                           <div className="font-semibold text-gray-900 text-sm leading-snug line-clamp-2 min-h-[2.5rem] break-words">{p.itemName}</div>
-                          <div className="mt-1 font-bold text-emerald-700">{priceLabel(p)}</div>
-                          <div className={`mt-1 text-[11px] font-medium truncate ${isLowStock(p) && !out ? 'text-amber-600' : 'text-gray-500'}`}>
-                            {out ? (isRetail ? 'None left' : `Not enough for a ${mode === 'event' ? 'box' : countWordOf(newStallLine(p))}`) : `${stockLeft(p)} left`}
-                            {!isRetail && <span className="text-gray-400"> · {formatQty(p.stock, unitOf(p))} in stock</span>}
+                          <div className="mt-2 flex items-end justify-between gap-2">
+                            <div className="min-w-0 font-bold text-base text-emerald-700 leading-tight">{priceLabel(p)}</div>
+                            {!out && (
+                              <span className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors ${inBill ? 'bg-emerald-700 text-white' : 'bg-emerald-50 text-emerald-700 group-hover:bg-emerald-700 group-hover:text-white'}`} aria-hidden="true">
+                                <Plus size={16} />
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-2 pt-2 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-medium min-w-0">
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${out ? 'bg-red-500' : isLowStock(p) ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                            <span className={`truncate ${isLowStock(p) && !out ? 'text-amber-600' : 'text-gray-500'}`}>
+                              {out ? (isRetail ? 'None left' : `Not enough for a ${mode === 'event' ? 'box' : countWordOf(newStallLine(p))}`) : `${stockLeft(p)} left`}
+                              {!isRetail && <span className="text-gray-400"> · {formatQty(p.stock, unitOf(p))} in stock</span>}
+                            </span>
                           </div>
                         </div>
-                        {!out && (
-                          <span className="absolute bottom-3 right-3 w-7 h-7 rounded-full bg-emerald-700 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                            <Plus size={16} />
-                          </span>
-                        )}
                       </button>
                     );
                   })}

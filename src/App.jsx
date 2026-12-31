@@ -9,7 +9,14 @@ import TopBar from "./Components/TopBar";
 
 // Route-level code splitting: the marketing site (three.js, GSAP) and the admin
 // dashboard (Chart.js) are only downloaded when their routes are visited.
-const LandingMain = lazy(() => import("./LandingApp/LandingMain"));
+// Public website: one shared layout (nav, footer, enquiry form) with a page per section
+const SiteLayout = lazy(() => import("./LandingApp/site/SiteLayout"));
+const HomePage = lazy(() => import("./LandingApp/site/HomePage"));
+const FlavoursPage = lazy(() => import("./LandingApp/site/FlavoursPage"));
+const StoryPage = lazy(() => import("./LandingApp/site/StoryPage"));
+const BranchesPage = lazy(() => import("./LandingApp/site/BranchesPage"));
+const DealershipPage = lazy(() => import("./LandingApp/site/DealershipPage"));
+const ContactPage = lazy(() => import("./LandingApp/site/ContactPage"));
 const PureJoy = lazy(() => import("./LandingApp/Pages/PureJoy"));
 const Dashboard = lazy(() => import("./Pages/Dashboard"));
 const Billing = lazy(() => import("./Pages/Billing"));
@@ -31,10 +38,16 @@ const OrderLeads = lazy(() => import("./Pages/OrderLeads"));
 const DealershipLeads = lazy(() => import("./Pages/DealershipLeads"));
 const TestimonialManager = lazy(() => import("./Pages/TestimonialManager"));
 const BranchLocations = lazy(() => import("./Pages/BranchLocations"));
+const HeroSlides = lazy(() => import("./Pages/HeroSlides"));
 const Campaigns = lazy(() => import("./Pages/Campaigns"));
 const Coupons = lazy(() => import("./Pages/Coupons"));
 const SecurityCenter = lazy(() => import("./Pages/SecurityCenter"));
 const CardPublic = lazy(() => import("./Pages/CardPublic"));
+const OfferBook = lazy(() => import("./Pages/OfferBook"));
+const OfferTicket = lazy(() => import("./Pages/OfferTicket"));
+const OffersAdmin = lazy(() => import("./Pages/OffersAdmin"));
+const OfferBookings = lazy(() => import("./Pages/OfferBookings"));
+const RedeemOffers = lazy(() => import("./Pages/RedeemOffers"));
 
 import { AuthProvider, useAuth } from "./Context/AuthContext";
 import { ThemeProvider } from "./Context/ThemeContext";
@@ -95,6 +108,9 @@ function Layout() {
             <Route path="/billing/events" element={<Billing key="event" mode="event" />} />
             <Route path="/billing/stalls" element={<Billing key="stall" mode="stall" />} />
             <Route path="/stock" element={<Stock />} />
+            <Route path="/redeem" element={<RedeemOffers />} />
+            <Route path="/offers-admin" element={user?.role === 'admin' ? <OffersAdmin /> : <Navigate to="/redeem" replace />} />
+            <Route path="/offer-bookings" element={user?.role === 'admin' ? <OfferBookings /> : <Navigate to="/redeem" replace />} />
             <Route path="/bills" element={user?.role === 'admin' ? <BillingList /> : <Navigate to="/dashboard" replace />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/customers" element={user?.role === 'admin' ? <Customers /> : <Navigate to="/dashboard" replace />} />
@@ -106,6 +122,7 @@ function Layout() {
             <Route path="/order-leads" element={user?.role === 'admin' ? <OrderLeads /> : <Navigate to="/dashboard" replace />} />
             <Route path="/dealership-leads" element={user?.role === 'admin' ? <DealershipLeads /> : <Navigate to="/dashboard" replace />} />
             <Route path="/testimonials-manager" element={user?.role === 'admin' ? <TestimonialManager /> : <Navigate to="/dashboard" replace />} />
+            <Route path="/website-hero" element={user?.role === 'admin' ? <HeroSlides /> : <Navigate to="/dashboard" replace />} />
             <Route path="/website-branches" element={user?.role === 'admin' ? <BranchLocations /> : <Navigate to="/dashboard" replace />} />
             <Route path="/records" element={user?.role === 'admin' ? <Records /> : <Navigate to="/dashboard" replace />} />
             <Route path="/records/:id" element={user?.role === 'admin' ? <Records /> : <Navigate to="/dashboard" replace />} />
@@ -137,10 +154,21 @@ function App() {
         <Suspense fallback={<LoadingScreen />}>
         <Routes>
           {/* Public Landing Page */}
-          <Route path="/" element={<Suspense fallback={<div className="min-h-screen bg-gray-50" />}><LandingMain /></Suspense>} />
+          <Route element={<Suspense fallback={<div className="min-h-screen bg-gray-50" />}><SiteLayout /></Suspense>}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/flavours" element={<FlavoursPage />} />
+            <Route path="/our-story" element={<StoryPage />} />
+            <Route path="/branches" element={<BranchesPage />} />
+            <Route path="/dealership" element={<DealershipPage />} />
+            <Route path="/contact" element={<ContactPage />} />
+          </Route>
           <Route path="/pure-joy" element={<Suspense fallback={<div className="min-h-screen bg-gray-50" />}><PureJoy /></Suspense>} />
           {/* Public — opened by the QR on a customer's loyalty card */}
           <Route path="/card/:token" element={<CardPublic />} />
+          {/* Public — bookable offers, Razorpay checkout and the QR ticket */}
+          <Route path="/offers" element={<Navigate to="/" replace />} />
+          <Route path="/offers/:id" element={<OfferBook />} />
+          <Route path="/offer-ticket/:token" element={<OfferTicket />} />
           
           {/* Public — redirect to dashboard if already logged in */}
           <Route

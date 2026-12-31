@@ -9,7 +9,7 @@ export default defineConfig({
     // Mirrors the production nginx rule: /api/* -> Express with the /api prefix stripped
     proxy: {
       '/api': {
-        target: 'http://localhost:5005',
+        target: 'http://localhost:5001',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },

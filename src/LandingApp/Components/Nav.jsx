@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Menu, X } from "lucide-react";
+import { Link, NavLink } from "react-router-dom";
 import logo1 from "../images/logo.webp";
 
 const Nav = () => {
@@ -20,11 +21,12 @@ const Nav = () => {
   };
 
   const navItems = [
-    "Favorites",
-    "Categories",
-    "About Us",
-    "Dealership",
-    "Contact us",
+    { label: "Home", to: "/" },
+    { label: "Flavours", to: "/flavours" },
+    { label: "Our Story", to: "/our-story" },
+    { label: "Branches", to: "/branches" },
+    { label: "Dealership", to: "/dealership" },
+    { label: "Contact", to: "/contact" },
   ];
 
   const handleOrderNow = (e) => {
@@ -47,7 +49,7 @@ const Nav = () => {
         <div className={`mx-auto max-w-7xl px-4 sm:px-6 md:px-8 transition-all duration-500`}>
           <div 
             className={`flex items-center justify-between transition-all duration-500 rounded-full px-6 py-3
-              ${scrolled ? "bg-glass-white backdrop-blur-md border border-glass-border shadow-glass" : "bg-transparent"}`}
+              ${scrolled ? "bg-white/85 backdrop-blur-md border border-white/60 shadow-glass" : "bg-white/85 backdrop-blur-md border border-white/60 shadow-[0_8px_32px_rgba(0,0,0,0.18)]"}`}
           >
             {/* Left Section (Logo + Menu Button) */}
             <div className="flex items-center gap-4">
@@ -69,13 +71,10 @@ const Nav = () => {
               </div>
 
               {/* Logo */}
-              <motion.a
-                href="/"
+              <Link
+                to="/"
                 aria-label="Frutico Home"
                 className="flex items-center"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.5 }}
               >
                 <img
                   src={logo1}
@@ -83,24 +82,23 @@ const Nav = () => {
                   className={`transition-all duration-300 ${scrolled ? "h-10" : "h-12 sm:h-14"}`}
                   loading="eager"
                 />
-              </motion.a>
+              </Link>
             </div>
 
             {/* Desktop Navigation */}
-            <div className="hidden lg:flex items-center gap-6 xl:gap-8">
-              {navItems.map((item, index) => (
-                <motion.a
-                  key={item}
-                  href={`#${item.toLowerCase().replace(/\s+/g, "-")}`}
-                  className="relative text-gray-800 font-inter font-medium text-sm xl:text-base group"
-                  initial={{ opacity: 0, y: -20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: index * 0.1 }}
-                  aria-label={`Navigate to ${item}`}
+            <div className="hidden lg:flex items-center gap-1 xl:gap-2">
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === "/"}
+                  className={({ isActive }) =>
+                    `px-3 xl:px-4 py-2 rounded-full font-inter font-medium text-sm transition-colors ${
+                      isActive ? "bg-primary-green/10 text-primary-green font-semibold" : "text-gray-800 hover:text-primary-green"
+                    }`}
                 >
-                  <span className="relative z-10 group-hover:text-primary-green transition-colors">{item}</span>
-                  <span className="absolute left-0 bottom-[-4px] w-0 h-0.5 bg-primary-green transition-all duration-300 group-hover:w-full rounded-full"></span>
-                </motion.a>
+                  {item.label}
+                </NavLink>
               ))}
               
               <motion.a
@@ -109,7 +107,7 @@ const Nav = () => {
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.5, delay: 0.6 }}
-                className="ml-4 px-6 py-2.5 bg-primary-green text-white font-inter font-semibold rounded-full hover:bg-secondary-green hover:shadow-lg transition-all duration-300 transform hover:-translate-y-0.5"
+                className="ml-3 px-5 py-2.5 bg-primary-green text-white font-inter font-semibold rounded-full hover:bg-secondary-green hover:shadow-lg transition-all duration-300 transform hover:-translate-y-0.5"
               >
                 Order Now
               </motion.a>
@@ -149,18 +147,19 @@ const Nav = () => {
             </div>
 
             <div className="flex flex-col gap-2 p-6 overflow-y-auto flex-1">
-              {navItems.map((item, index) => (
-                <motion.a
-                  key={item}
-                  href={`#${item.toLowerCase().replace(/\s+/g, "-")}`}
-                  className="text-gray-800 font-inter font-medium text-lg py-4 border-b border-primary-green/10 hover:text-primary-green hover:pl-4 transition-all duration-300"
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.3, delay: index * 0.1 }}
-                  onClick={toggleSidebar}
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === "/"}
+                  onClick={() => setIsSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    `font-inter text-lg py-4 border-b border-primary-green/10 transition-all duration-300 ${
+                      isActive ? "text-primary-green font-semibold pl-3 border-l-4 border-l-primary-green" : "text-gray-800 font-medium hover:text-primary-green hover:pl-4"
+                    }`}
                 >
-                  {item}
-                </motion.a>
+                  {item.label}
+                </NavLink>
               ))}
               
               <motion.a

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, MapPin, Mail, Phone, MessageSquare, Sparkles } from "lucide-react";
+import { Send, MapPin, Mail, Phone, MessageSquare, Handshake } from "lucide-react";
 import deal from "../images/dealer.webp?v=2";
 
 const Mailus = () => {
@@ -96,7 +96,7 @@ const Mailus = () => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
           >
-            <Sparkles className="w-4 h-4" />
+            <Handshake className="w-4 h-4" />
             Partnership
           </motion.div>
           <motion.h2

@@ -1,5 +1,6 @@
 import React from "react";
 import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import { Mail, Phone, MapPin, ExternalLink } from "lucide-react";
 import logo from "../images/logo.webp";
 import qrCode from "../images/QR.webp";
@@ -65,15 +66,15 @@ const Footer = () => {
           <div>
             <h4 className="font-outfit font-black text-xl mb-8 uppercase tracking-widest text-primary-green">Explore</h4>
             <ul className="space-y-4">
-              {["Favorites", "Categories", "Testimonials", "About Us", "Dealership"].map((link) => (
+              {[["Home", "/"], ["Flavours", "/flavours"], ["Our Story", "/our-story"], ["Branches", "/branches"], ["Dealership", "/dealership"], ["Contact", "/contact"]].map(([link, to]) => (
                 <li key={link}>
-                  <a
-                    href={`#${link.toLowerCase().replace(" ", "-")}`}
+                  <Link
+                    to={to}
                     className="text-gray-400 hover:text-white hover:translate-x-2 transition-all duration-300 flex items-center gap-2 group font-inter"
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-primary-green opacity-0 group-hover:opacity-100 transition-opacity" />
                     {link}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>

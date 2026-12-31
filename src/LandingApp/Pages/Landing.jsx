@@ -1,135 +1,233 @@
-import React from "react";
-import { motion } from "framer-motion";
-import { ArrowRight, Sparkles } from "lucide-react";
-import heroImage from "../images/side.webp";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "framer-motion";
+import { Link } from "react-router-dom";
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, MapPin, Pause, Play, Tag } from "lucide-react";
+import { assetUrl } from "../../utils/api";
+import slideA from "../images/gsap3.webp";
+import slideB from "../images/gsap1.webp";
+import slideC from "../images/dealer.webp";
+import slideD from "../images/gsap2.webp";
+
+const SLIDE_MS = 6500;
+
+// Shown until the admin uploads slides in the dashboard (Website → Hero Slides)
+const FALLBACK = [
+  { _id: "f0", image: slideA },
+  { _id: "f1", image: slideB },
+  { _id: "f2", image: slideC },
+  { _id: "f3", image: slideD },
+];
+
+const fmtDay = (ymd) => new Date(`${ymd}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const rupees = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+
+const src = (path) => (path?.startsWith("/uploads") ? assetUrl(path) : path);
 
 const Landing = () => {
+  const [slides, setSlides] = useState(FALLBACK);
+  const [index, setIndex] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const [inView, setInView] = useState(true);
+  const [tabVisible, setTabVisible] = useState(true);
+  const [seen, setSeen] = useState(() => new Set([0, 1]));
+  const reduceMotion = useReducedMotion();
+  const sectionRef = useRef(null);
+  const touch = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/hero-slides/public")
+      .then((r) => r.json())
+      .then((res) => {
+        if (!alive || !res?.success) return;
+        // Bookable offers (switched on in Offers → Show in hero) lead the carousel, then the image slides
+        const offers = (res.offers || []).map((o) => ({ ...o, _id: `offer-${o._id}`, offerId: o._id, isOffer: true }));
+        if (!offers.length && !res.data?.length) return;
+        setSlides([...offers, ...(res.data?.length ? res.data : FALLBACK)]);
+        setIndex(0);
+        setSeen(new Set([0, 1]));
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  // Stop the clock while the hero is off-screen or the tab is hidden
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.25 });
+    io.observe(el);
+    const onVis = () => setTabVisible(!document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => { io.disconnect(); document.removeEventListener("visibilitychange", onVis); };
+  }, []);
+
+  const count = slides.length;
+  // Mounts the new and following image; images already shown stay mounted so cross-fades never flash
+  const go = useCallback((i) => {
+    const n = ((i % count) + count) % count;
+    setIndex(n);
+    setSeen((prev) => (prev.has(n) && prev.has((n + 1) % count) ? prev : new Set([...prev, n, (n + 1) % count])));
+  }, [count]);
+  const next = useCallback(() => go(index + 1), [go, index]);
+  const prev = useCallback(() => go(index - 1), [go, index]);
+
+  const paused = count < 2 || hovered || userPaused || !inView || !tabVisible;
+
+  const onKeyDown = (e) => {
+    if (e.key === "ArrowRight") { e.preventDefault(); next(); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); prev(); }
+  };
+  const onTouchStart = (e) => { touch.current = e.touches[0].clientX; };
+  const onTouchEnd = (e) => {
+    if (touch.current == null) return;
+    const dx = e.changedTouches[0].clientX - touch.current;
+    touch.current = null;
+    if (Math.abs(dx) > 50) (dx < 0 ? next : prev)();
+  };
+
+
   return (
-    <div className="relative min-h-screen flex items-center justify-center overflow-hidden bg-hero-gradient pt-24 pb-12 sm:pt-28">
+    <section
+      ref={sectionRef}
+      className="relative h-[100svh] min-h-[560px] max-h-[1100px] w-full overflow-hidden bg-gray-950 text-white"
+      aria-roledescription="carousel"
+      aria-label="Featured"
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
+      <style>{`
+        @keyframes hero-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+        @keyframes hero-kenburns { from { transform: scale(1.12); } to { transform: scale(1); } }
+        @keyframes hero-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+      `}</style>
 
-      <div className="relative z-10 w-full max-w-7xl px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 mx-auto flex flex-col lg:flex-row items-center justify-between gap-8 lg:gap-12">
-        {/* Text Content */}
-        <motion.div
-          className="flex flex-col text-center lg:text-left lg:w-[55%] z-20"
-          initial={{ opacity: 0, x: -50 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.8, ease: "easeOut" }}
-        >
-          <motion.div
-            className="inline-flex items-center gap-2 bg-glass-white backdrop-blur-md border border-glass-border rounded-full px-4 py-2 mb-6 sm:mb-8 mx-auto lg:mx-0 shadow-glass w-fit"
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3, duration: 0.6 }}
+      {/* Images — stacked and cross-faded so there is never a blank frame */}
+      {slides.map((s, i) => {
+        const isActive = i === index;
+        return (
+          <div
+            key={s._id}
+            className={`absolute inset-0 transition-opacity duration-[1200ms] ease-out ${isActive ? "opacity-100 z-[1]" : "opacity-0 z-0"}`}
+            aria-hidden={!isActive}
           >
-            <Sparkles className="w-4 h-4 text-mango-orange" />
-            <span className="text-sm font-inter font-medium text-primary-green tracking-wide">
-              100% Natural & Chemical-Free
-            </span>
-          </motion.div>
+            {seen.has(i) && (
+              <picture>
+                {s.mobileImage && <source media="(max-width: 767px)" srcSet={src(s.mobileImage)} />}
+                <img
+                  key={isActive ? `on-${index}` : "off"}
+                  src={src(s.image)}
+                  alt={s.isOffer ? s.title : `Frutico natural fruit ice cream — slide ${i + 1}`}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  fetchPriority={i === 0 ? "high" : "auto"}
+                  decoding="async"
+                  className="absolute inset-0 w-full h-full object-cover"
+                  style={isActive && !reduceMotion ? { animation: `hero-kenburns ${SLIDE_MS + 1500}ms ease-out forwards` } : undefined}
+                />
+              </picture>
+            )}
+          </div>
+        );
+      })}
 
-          <motion.h1
-            className="text-gray-900 font-outfit text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold leading-tight mb-6 tracking-tight drop-shadow-sm"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4, duration: 0.8 }}
-          >
-            Taste the <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary-green to-secondary-green font-berkshire font-normal block mt-2">Pure Magic</span>
-          </motion.h1>
+      {/* Offer slide: copy + Book now over a left-side scrim (plain image slides stay image-only) */}
+      {slides[index]?.isOffer && (() => {
+        const o = slides[index];
+        return (
+          <div key={o._id} className="absolute inset-0 z-[3] flex items-end md:items-center pointer-events-none">
+            <div className="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-black/80 via-black/45 to-transparent" />
+            <div className="relative w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pb-28 sm:pb-32 md:pb-0 pointer-events-auto">
+              <div className="max-w-xl motion-safe:animate-[hero-rise_700ms_ease-out_both]">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-gray-950 text-[11px] font-bold uppercase tracking-[0.18em]">
+                  <Tag className="w-3.5 h-3.5" /> Limited offer
+                </span>
+                <h2 className="mt-4 font-outfit font-extrabold text-4xl sm:text-5xl lg:text-6xl leading-[1.05] tracking-tight text-white">{o.title}</h2>
+                {o.tagline && <p className="mt-3 text-base sm:text-lg text-white/85 leading-relaxed">{o.tagline}</p>}
+                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/85">
+                  <span className="flex items-baseline gap-2">
+                    <span className="font-outfit text-3xl font-extrabold text-white">{rupees(o.pricePerPerson)}</span>
+                    <span className="text-white/70">/ person</span>
+                    {o.originalPrice > o.pricePerPerson && <span className="text-white/55 line-through">{rupees(o.originalPrice)}</span>}
+                  </span>
+                  <span className="flex items-center gap-1.5"><CalendarDays className="w-4 h-4" />{o.startDate === o.endDate ? fmtDay(o.startDate) : `${fmtDay(o.startDate)} – ${fmtDay(o.endDate)}`}</span>
+                  <span className="flex items-center gap-1.5"><MapPin className="w-4 h-4" />{o.branchCount} branch{o.branchCount === 1 ? "" : "es"}</span>
+                </div>
+                <Link to={`/offers/${o.offerId}`}
+                  className="mt-7 inline-flex items-center gap-2 h-12 sm:h-14 px-7 rounded-full bg-white text-gray-950 font-semibold text-base hover:bg-amber-300 transition-colors shadow-lg shadow-black/20">
+                  Book now <ArrowRight className="w-5 h-5" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
-          <motion.p
-            className="font-inter text-base sm:text-lg md:text-xl mb-8 sm:mb-10 text-gray-600 max-w-2xl mx-auto lg:mx-0 leading-relaxed"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.6, duration: 0.8 }}
-          >
-            Experience nature’s bounty in every bite. Handcrafted with handpicked Kolli Hills fruits and village-fresh milk. No artificial colors, just pure joy.
-          </motion.p>
+      {/* Light scrims so the nav and slide controls stay readable on any image */}
+      <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/30 to-transparent z-[2] pointer-events-none" />
+      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/50 via-black/15 to-transparent z-[2] pointer-events-none" />
 
-          <motion.div
-            className="flex flex-col sm:flex-row items-center gap-4 mx-auto lg:mx-0"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.8, duration: 0.5 }}
-          >
-            <a
-              href="#favorites"
-              className="group relative inline-flex items-center justify-center gap-2 px-8 py-4 bg-gradient-to-r from-primary-green to-secondary-green text-white rounded-full font-inter font-semibold text-lg hover:shadow-lg hover:shadow-green-500/30 transition-all duration-300 overflow-hidden"
-            >
-              <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-in-out"></div>
-              <span className="relative z-10 flex items-center gap-2">
-                Explore Flavors
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </span>
-            </a>
-            
-            <a
-              href="#dealership"
-              className="inline-flex items-center justify-center px-8 py-4 bg-glass-white backdrop-blur-md border border-primary-green/30 text-primary-green rounded-full font-inter font-semibold text-lg hover:bg-primary-green/10 transition-all duration-300 shadow-sm"
-            >
-              Become a Dealer
-            </a>
-          </motion.div>
-          
-          <motion.div 
-            className="mt-12 flex items-center gap-6 justify-center lg:justify-start text-sm font-inter text-gray-500"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1, duration: 0.8 }}
-          >
-             <div className="flex flex-col items-center lg:items-start">
-               <span className="font-bold text-2xl text-gray-800">50+</span>
-               <span>Flavors</span>
-             </div>
-             <div className="w-px h-10 bg-gray-300"></div>
-             <div className="flex flex-col items-center lg:items-start">
-               <span className="font-bold text-2xl text-gray-800">100%</span>
-               <span>Natural</span>
-             </div>
-             <div className="w-px h-10 bg-gray-300"></div>
-             <div className="flex flex-col items-center lg:items-start">
-               <span className="font-bold text-2xl text-gray-800">15+</span>
-               <span>Years Experience</span>
-             </div>
-          </motion.div>
-        </motion.div>
+      {/* Controls */}
+      {count > 1 && (
+        <div className="absolute inset-x-0 bottom-0 z-[4]">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pb-7 sm:pb-10 flex items-end gap-4 sm:gap-6">
+            <p className="font-outfit font-bold tabular-nums text-sm text-white/90 shrink-0 pb-0.5">
+              <span className="text-white text-lg">{String(index + 1).padStart(2, "0")}</span>
+              <span className="text-white/50"> / {String(count).padStart(2, "0")}</span>
+            </p>
 
-        {/* Hero Image Container */}
-        <motion.div
-          className="lg:w-[45%] w-full h-[400px] sm:h-[500px] lg:h-[700px] relative flex justify-center items-center"
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 1, ease: "easeOut", delay: 0.5 }}
-        >
-          {/* Decorative background blobs for the image */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-primary-green/10 rounded-full blur-[100px] -z-20"></div>
-          
-          <motion.div
-            className="relative w-full h-full flex justify-center items-center"
-            animate={{ y: [0, -18, 0] }}
-            transition={{
-              duration: 5,
-              repeat: Infinity,
-              ease: "easeInOut",
-            }}
-            style={{ willChange: "transform" }}
-          >
-            <motion.img
-              src={heroImage}
-              alt="Frutico Natural Fruit Ice Cream - Premium Collection"
-              fetchPriority="high"
-              className="w-full h-auto max-h-[90%] object-contain drop-shadow-[0_35px_35px_rgba(0,0,0,0.25)] relative z-10"
-              whileHover={{ scale: 1.05 }}
-              transition={{ type: "spring", stiffness: 300, damping: 25 }}
-              style={{ willChange: "transform" }}
-            />
+            <div className="flex-1 flex gap-2 pb-2" role="tablist" aria-label="Choose slide">
+              {slides.map((s, i) => (
+                <button
+                  key={s._id}
+                  role="tab"
+                  aria-selected={i === index}
+                  aria-label={`Slide ${i + 1}`}
+                  onClick={() => go(i)}
+                  className="group relative flex-1 h-6 -my-2.5 flex items-center"
+                >
+                  <span className="relative block w-full h-[3px] rounded-full bg-white/25 overflow-hidden group-hover:bg-white/40 transition-colors">
+                    {i < index && <span className="absolute inset-0 bg-white/80" />}
+                    {i === index && (
+                      <span
+                        key={`p-${index}-${count}`}
+                        className="absolute inset-0 bg-white origin-left"
+                        style={{
+                          animation: `hero-progress ${SLIDE_MS}ms linear forwards`,
+                          animationPlayState: paused ? "paused" : "running",
+                        }}
+                        onAnimationEnd={next}
+                      />
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
 
-            {/* Glossy ring decoration around the image */}
-            <div className="absolute inset-0 border-[20px] border-white/5 rounded-[5rem] -z-10 scale-90 blur-sm"></div>
-          </motion.div>
-        </motion.div>
-      </div>
-    </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button onClick={() => setUserPaused((p) => !p)} aria-label={userPaused ? "Play slideshow" : "Pause slideshow"}
+                className="hidden sm:flex w-11 h-11 items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur-md hover:bg-white hover:text-gray-900 transition-colors">
+                {userPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+              </button>
+              <button onClick={prev} aria-label="Previous slide"
+                className="w-11 h-11 flex items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur-md hover:bg-white hover:text-gray-900 transition-colors">
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <button onClick={next} aria-label="Next slide"
+                className="w-11 h-11 flex items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur-md hover:bg-white hover:text-gray-900 transition-colors">
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 };
+
 
 export default Landing;

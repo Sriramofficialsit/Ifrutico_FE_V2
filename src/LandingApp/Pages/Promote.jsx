@@ -1,6 +1,6 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { Helmet } from "react-helmet";
+import { Link } from "react-router-dom";
 import { ArrowRight, Star, Heart, Leaf } from "lucide-react";
 import women from "../images/women.webp";
 
@@ -15,14 +15,6 @@ const Promote = () => {
     <section id="promote" className="relative py-24 sm:py-32 bg-white overflow-hidden">
       {/* Background decoration */}
       <div className="absolute top-1/2 right-0 -translate-y-1/2 translate-x-1/4 w-[500px] h-[500px] bg-primary-green/5 rounded-full blur-[100px]" />
-
-      <Helmet>
-        <title>Frutico Classic Ice Creams - Pure Natural Ingredients</title>
-        <meta
-          name="description"
-          content="Relive the sweet memories of classic ice creams with Frutico. Made from pure milk, handpicked fruits, and natural colors."
-        />
-      </Helmet>
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col lg:flex-row items-center gap-16 lg:gap-24">
@@ -98,13 +90,13 @@ const Promote = () => {
               viewport={{ once: true }}
               transition={{ delay: 0.4 }}
             >
-              <a
-                href="#categories"
+              <Link
+                to="/flavours"
                 className="group inline-flex items-center gap-3 px-10 py-5 bg-gray-900 text-white rounded-full font-inter font-black hover:bg-primary-green transition-all duration-300 shadow-xl"
               >
                 Explore Our Menu
                 <ArrowRight className="w-5 h-5 group-hover:translate-x-2 transition-transform" />
-              </a>
+              </Link>
             </motion.div>
           </motion.div>
         </div>

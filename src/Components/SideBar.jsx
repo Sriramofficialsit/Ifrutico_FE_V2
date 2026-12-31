@@ -11,6 +11,7 @@ import {
   BarChart3,
   Users,
   Settings,
+  Images,
   ChevronLeft,
   ChevronRight,
   Menu,
@@ -29,6 +30,9 @@ import {
   Sheet,
   ShieldAlert,
   MapPin,
+  BadgePercent,
+  ScanLine,
+  Ticket,
 } from 'lucide-react';
 
 const menuItems = [
@@ -42,6 +46,15 @@ const menuItems = [
     ],
   },
   { path: '/stock', icon: Package, label: 'Stock' },
+  {
+    path: '/offers-admin', icon: BadgePercent, label: 'Offers', adminOnly: true,
+    children: [
+      { key: 'offers', path: '/offers-admin', label: 'Manage Offers', icon: BadgePercent },
+      { key: 'bookings', path: '/offer-bookings', label: 'Bookings', icon: Ticket },
+      { key: 'redeem', path: '/redeem', label: 'Redeem Tickets', icon: ScanLine },
+    ],
+  },
+  { path: '/redeem', icon: ScanLine, label: 'Redeem Tickets', staffOnly: true },
   { path: '/bills', icon: FileText, label: 'Billing List', adminOnly: true },
   { path: '/customers', icon: Contact, label: 'Customers', adminOnly: true },
   { path: '/reports', icon: BarChart3, label: 'Reports' },
@@ -53,6 +66,7 @@ const menuItems = [
   { path: '/order-leads', icon: ShoppingBag, label: 'Order Leads', adminOnly: true },
   { path: '/dealership-leads', icon: Landmark, label: 'Dealership Leads', adminOnly: true },
   { path: '/testimonials-manager', icon: MessageSquare, label: 'Manage Reviews', adminOnly: true },
+  { path: '/website-hero', icon: Images, label: 'Hero Slides', adminOnly: true },
   { path: '/website-branches', icon: MapPin, label: 'Website Branches', adminOnly: true },
   { path: '/settings', icon: Settings, label: 'Settings' },
 ];
@@ -63,7 +77,7 @@ export default function SideBar({ collapsed, setCollapsed, mobileOpen, setMobile
   const { pathname } = useLocation();
   // Expandable groups (Billing, Campaigns): open while on one of their pages unless the user toggled them
   const [groupToggle, setGroupToggle] = useState({});
-  const inGroup = (item) => pathname === item.path || pathname.startsWith(`${item.path}/`);
+  const inGroup = (item) => [item.path, ...(item.children || []).map((c) => c.path)].some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const isOpen = (item) => groupToggle[item.path] ?? inGroup(item);
 
   const handleLogout = async () => {
@@ -76,7 +90,7 @@ export default function SideBar({ collapsed, setCollapsed, mobileOpen, setMobile
     return () => { document.body.style.overflow = ''; };
   }, [mobileOpen]);
 
-  const visibleItems = menuItems.filter(item => !item.adminOnly || user?.role === 'admin');
+  const visibleItems = menuItems.filter(item => (!item.adminOnly || user?.role === 'admin') && (!item.staffOnly || user?.role !== 'admin'));
 
   // House Green rail: active item is a full pill, inactive items are quiet white-on-green
   const itemClass = (isActive, compact) =>

@@ -2,7 +2,7 @@ import React from "react";
 import { motion } from "framer-motion";
 import safetyImg from "../images/food_safety_cerificate_founder.webp";
 import partnersImg from "../images/Partners.webp";
-import { Award, Users, Sparkles } from "lucide-react";
+import { Award, Users, ShieldCheck } from "lucide-react";
 import BorderGlow from "../Components/BorderGlow";
 
 const Certifications = () => {
@@ -19,7 +19,7 @@ const Certifications = () => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
           >
-            <Sparkles className="w-4 h-4" />
+            <ShieldCheck className="w-4 h-4" />
             Certifications & Partners
           </motion.div>
           <motion.h2

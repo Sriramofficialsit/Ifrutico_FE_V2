@@ -147,8 +147,6 @@ const Favorites = () => {
       <div className="absolute bottom-0 left-0 translate-y-1/2 -translate-x-1/2 w-[400px] h-[400px] bg-mango-orange/5 rounded-full blur-[80px]" />
 
       <Helmet>
-        <title>Favorites | Frutico - Our Signature Flavors</title>
-        <meta name="description" content="Explore Frutico's classic favorites. Fresh, natural, and delicious ice creams." />
         <script type="application/ld+json">{JSON.stringify(structuredData)}</script>
       </Helmet>
 

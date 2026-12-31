@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X, Phone, Mail, FileText, Download, Loader2, ChevronLeft, ChevronRight, Users, IndianRupee, Receipt, FileSpreadsheet } from 'lucide-react';
+import { Search, X, Phone, Mail, FileText, Download, Loader2, ChevronLeft, ChevronRight, ChevronDown, Users, IndianRupee, Receipt, FileSpreadsheet, MessageCircle, CalendarClock } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { apiFetch, downloadInvoicePdf } from '../utils/api';
 import ReportDialog from '../Components/ReportDialog';
@@ -54,6 +55,14 @@ export default function Customers() {
   }, [page, debouncedSearch]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Esc closes the customer drawer
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e) => e.key === 'Escape' && setSelected(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected]);
 
   useEffect(() => {
     if (!selected) return;
@@ -233,80 +242,191 @@ export default function Customers() {
         </div>
       </div>
 
-      {selected && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setSelected(null)}>
-          <div className="w-full max-w-3xl max-h-[90vh] flex flex-col bg-white rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-100">
-              <div className="min-w-0">
-                <h2 className="text-2xl font-bold text-gray-900 truncate">{detail?.customer?.name || 'Customer'}</h2>
-                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-gray-600">
-                  <span className="inline-flex items-center gap-1.5"><Phone size={14} className="text-emerald-500" />{selected}</span>
-                  {detail?.customer?.email && <span className="inline-flex items-center gap-1.5"><Mail size={14} className="text-emerald-500" />{detail.customer.email}</span>}
-                  {detail?.customer?.gstNumber && <span className="inline-flex items-center gap-1.5 font-mono"><FileText size={14} className="text-emerald-500" />GST {detail.customer.gstNumber}</span>}
-                </div>
-              </div>
-              <button onClick={() => setSelected(null)} className="p-2 rounded-xl hover:bg-gray-100 text-gray-400 hover:text-gray-900" aria-label="Close"><X size={20} /></button>
+      {createPortal(
+        <AnimatePresence>
+          {selected && (
+            <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label="Customer details">
+              <motion.div
+                className="absolute inset-0 bg-black/40"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setSelected(null)}
+              />
+              <motion.aside
+                className="absolute right-0 top-0 h-full w-full sm:w-[480px] lg:w-[520px] bg-white flex flex-col shadow-2xl sb-keep-shadow"
+                style={{ boxShadow: '-24px 0 60px -20px rgba(0,0,0,0.35)' }}
+                initial={{ x: '100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '100%' }}
+                transition={{ type: 'spring', stiffness: 380, damping: 38 }}
+              >
+                <CustomerDrawerBody
+                  mobile={selected}
+                  detail={detail}
+                  loading={detailLoading || !detail}
+                  onClose={() => setSelected(null)}
+                  onDownload={handleDownload}
+                  downloadingId={downloadingId}
+                />
+              </motion.aside>
             </div>
-
-            <div className="overflow-y-auto p-6 space-y-6">
-              {detailLoading || !detail ? (
-                <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-emerald-500" /></div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-5">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Total Revenue</div>
-                      <div className="text-2xl font-bold text-emerald-700 mt-1">{inr(detail.stats.revenue)}</div>
-                    </div>
-                    <div className="rounded-2xl bg-gray-50 border border-gray-100 p-5">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Orders</div>
-                      <div className="text-2xl font-bold text-gray-900 mt-1">{detail.stats.orders}</div>
-                    </div>
-                    <div className="rounded-2xl bg-gray-50 border border-gray-100 p-5">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Avg. Order</div>
-                      <div className="text-2xl font-bold text-gray-900 mt-1">{inr(detail.stats.averageOrder)}</div>
-                    </div>
-                  </div>
-                  <div className="text-xs text-gray-500">Customer since {fmtDate(detail.stats.firstOrderAt)} · last order {fmtDate(detail.stats.lastOrderAt)}</div>
-
-                  <div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-3">Invoices ({detail.invoices.length})</h3>
-                    <div className="space-y-3">
-                      {detail.invoices.map((inv) => (
-                        <div key={inv._id} className="rounded-2xl border border-gray-100 p-4 hover:border-emerald-200 transition-colors">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="font-mono text-sm font-semibold text-gray-900 truncate">{inv.invoiceNumber}</div>
-                              <div className="text-xs text-gray-500 mt-0.5">{fmtDate(inv.createdAt)} · <span className="uppercase">{inv.paymentMethod}</span></div>
-                            </div>
-                            <div className="flex items-center gap-3 shrink-0">
-                              <div className="font-bold text-gray-900">{inr(inv.totalAmount)}</div>
-                              <button
-                                onClick={() => handleDownload(inv)}
-                                disabled={downloadingId === inv._id}
-                                title="Download Invoice PDF"
-                                className="p-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 disabled:opacity-50"
-                              >
-                                {downloadingId === inv._id ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-                              </button>
-                            </div>
-                          </div>
-                          <div className="mt-3 text-xs text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
-                            {inv.products.map((p, i) => (
-                              <span key={i}>{p.itemName} × {formatQty(p.quantity, p.unit)}</span>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>,
+          )}
+        </AnimatePresence>,
         document.body
       )}
     </div>
+  );
+}
+
+// ---- Customer detail drawer ----
+const initialsOf = (name = '') => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+const telHref = (m) => `tel:${String(m).replace(/[^\d+]/g, '')}`;
+const waHref = (m) => {
+  const d = String(m).replace(/\D/g, '');
+  return `https://wa.me/${d.length === 10 ? `91${d}` : d}`;
+};
+
+function CustomerDrawerBody({ mobile, detail, loading, onClose, onDownload, downloadingId }) {
+  const [openInv, setOpenInv] = useState(null);
+  const c = detail?.customer || {};
+  const name = c.name || 'Customer';
+
+  // Most bought items across every invoice
+  const favourites = (() => {
+    if (!detail) return [];
+    const m = new Map();
+    detail.invoices.forEach((inv) => inv.products.forEach((p) => m.set(p.itemName, (m.get(p.itemName) || 0) + 1)));
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  })();
+
+  return (
+    <>
+      {/* Header */}
+      <div className="px-5 sm:px-6 pt-5 pb-5 border-b border-gray-100">
+        <div className="flex items-center justify-between mb-5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Customer profile</span>
+          <button onClick={onClose} className="w-9 h-9 inline-flex items-center justify-center text-gray-500 hover:bg-gray-100 hover:text-gray-900" aria-label="Close"><X size={18} /></button>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-full bg-emerald-600 text-white flex items-center justify-center text-lg font-bold flex-shrink-0">
+            {loading ? <Loader2 size={20} className="animate-spin" /> : initialsOf(name)}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold text-gray-900 truncate">{loading ? 'Loading…' : name}</h2>
+            <p className="text-sm text-gray-500 mt-0.5">
+              {detail ? <>Customer since {fmtDate(detail.stats.firstOrderAt)}</> : mobile}
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2 mt-5">
+          <a href={telHref(mobile)} className="h-10 inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"><Phone size={15} /> Call</a>
+          <a href={waHref(mobile)} target="_blank" rel="noopener noreferrer" className="h-10 inline-flex items-center justify-center gap-2 rounded-full border border-gray-200 text-gray-700 text-sm font-semibold hover:bg-gray-50"><MessageCircle size={15} /> WhatsApp</a>
+          {c.email
+            ? <a href={`mailto:${c.email}`} className="h-10 inline-flex items-center justify-center gap-2 rounded-full border border-gray-200 text-gray-700 text-sm font-semibold hover:bg-gray-50"><Mail size={15} /> Email</a>
+            : <span className="h-10 inline-flex items-center justify-center gap-2 rounded-full border border-gray-100 text-gray-300 text-sm font-semibold cursor-not-allowed" title="No email on file"><Mail size={15} /> Email</span>}
+        </div>
+      </div>
+
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6" data-lenis-prevent>
+        {loading ? (
+          <div className="space-y-3 animate-pulse">
+            <div className="grid grid-cols-3 gap-3">{[0, 1, 2].map((i) => <div key={i} className="h-20 rounded-2xl bg-gray-100" />)}</div>
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-16 rounded-2xl bg-gray-100" />)}
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-3">
+              {[
+                { label: 'Revenue', value: inr(detail.stats.revenue), accent: true },
+                { label: 'Orders', value: detail.stats.orders },
+                { label: 'Avg. order', value: inr(detail.stats.averageOrder) },
+              ].map((s) => (
+                <div key={s.label} className={`rounded-2xl border p-3.5 ${s.accent ? 'bg-emerald-50 border-emerald-100' : 'bg-gray-50 border-gray-100'}`}>
+                  <p className={`text-[11px] font-semibold uppercase tracking-wider ${s.accent ? 'text-emerald-700' : 'text-gray-500'}`}>{s.label}</p>
+                  <p className={`text-lg font-bold mt-1 tabular-nums truncate ${s.accent ? 'text-emerald-700' : 'text-gray-900'}`}>{s.value}</p>
+                </div>
+              ))}
+            </div>
+
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Contact details</h3>
+              <dl className="rounded-2xl border border-gray-100 divide-y divide-gray-100 text-sm">
+                {[
+                  { Icon: Phone, k: 'Mobile', v: c.mobile || mobile, mono: true },
+                  { Icon: Mail, k: 'Email', v: c.email },
+                  { Icon: FileText, k: 'GST number', v: c.gstNumber, mono: true },
+                  { Icon: CalendarClock, k: 'Last order', v: fmtDate(detail.stats.lastOrderAt) },
+                ].map(({ Icon, k, v, mono }) => (
+                  <div key={k} className="flex items-center gap-3 px-4 py-3">
+                    <Icon size={15} className="text-gray-400 flex-shrink-0" />
+                    <dt className="text-gray-500 w-24 flex-shrink-0">{k}</dt>
+                    <dd className={`text-gray-900 font-medium truncate ${mono ? 'font-mono' : ''}`}>{v || <span className="text-gray-400 font-normal font-sans">—</span>}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+
+            {favourites.length > 0 && (
+              <section>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Usually buys</h3>
+                <div className="flex flex-wrap gap-2">
+                  {favourites.map(([item, n]) => (
+                    <span key={item} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 text-sm text-gray-700">
+                      {item} <span className="text-xs font-semibold text-emerald-700">×{n}</span>
+                    </span>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Invoices · {detail.invoices.length}</h3>
+              <ol className="relative space-y-2.5">
+                {detail.invoices.map((inv) => {
+                  const open = openInv === inv._id;
+                  return (
+                    <li key={inv._id} className={`rounded-2xl border transition-colors ${open ? 'border-emerald-200 bg-emerald-50/40' : 'border-gray-100 hover:border-gray-200'}`}>
+                      <div className="flex items-center gap-3 p-3.5">
+                        <button type="button" onClick={() => setOpenInv(open ? null : inv._id)} className="flex-1 min-w-0 flex items-center gap-3 text-left sb-square" aria-expanded={open}>
+                          <div className="w-10 h-10 rounded-xl bg-white border border-gray-100 flex items-center justify-center flex-shrink-0 text-emerald-600"><Receipt size={17} /></div>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-mono text-sm font-semibold text-gray-900 truncate">{inv.invoiceNumber}</p>
+                            <p className="text-xs text-gray-500 mt-0.5">{fmtDate(inv.createdAt)} · <span className="uppercase">{inv.paymentMethod}</span> · {inv.products.length} item{inv.products.length === 1 ? '' : 's'}</p>
+                          </div>
+                          <span className="font-bold text-gray-900 tabular-nums whitespace-nowrap">{inr(inv.totalAmount)}</span>
+                          <ChevronDown size={16} className={`text-gray-400 flex-shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                          onClick={() => onDownload(inv)}
+                          disabled={downloadingId === inv._id}
+                          title="Download invoice PDF"
+                          aria-label={`Download invoice ${inv.invoiceNumber}`}
+                          className="w-9 h-9 inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-600 disabled:opacity-50 flex-shrink-0"
+                        >
+                          {downloadingId === inv._id ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                        </button>
+                      </div>
+                      {open && (
+                        <ul className="mx-3.5 mb-3.5 rounded-xl bg-white border border-gray-100 divide-y divide-gray-100 text-sm">
+                          {inv.products.map((p, i) => (
+                            <li key={i} className="flex items-center justify-between gap-3 px-3.5 py-2">
+                              <span className="text-gray-800 truncate">{p.itemName}</span>
+                              <span className="text-gray-500 whitespace-nowrap tabular-nums">{formatQty(p.quantity, p.unit)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          </>
+        )}
+      </div>
+    </>
   );
 }
