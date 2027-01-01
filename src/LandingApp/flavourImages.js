@@ -125,17 +125,17 @@ export const categoryImages = {
 };
 
 // Extra spellings stock names use
-const ALIASES = { grapes: "Grape", "green chilli": "Green Chilly", groundnut: "Ground Nuts", "ground nut": "Ground Nuts", cashew: "Cashew Nut", cardamom: "Cardamon", pomogranate: "Pomegranate", custard: "Custard Apple", lychee: "Lychee Love", "passion fruit": "Passion Fruit Paradise", "dragon fruit": "Dragon Fruit Delight Plum", dates: "Datesplam", sunflower: "Sunflower Butter", tulsi: "Basil", aloe: "Aloe Vera" };
+const ALIASES = { guva: "Guava", grapes: "Grape", "green chilli": "Green Chilly", groundnut: "Ground Nuts", "ground nut": "Ground Nuts", cashew: "Cashew Nut", cardamom: "Cardamon", pomogranate: "Pomegranate", custard: "Custard Apple", lychee: "Lychee Love", "passion fruit": "Passion Fruit Paradise", "dragon fruit": "Dragon Fruit Delight Plum", dates: "Datesplam", sunflower: "Sunflower Butter", tulsi: "Basil", aloe: "Aloe Vera" };
 const norm = (s = "") => s.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 const KEYS = [
   ...Object.keys(productImageMap).map((k) => [norm(k), productImageMap[k]]),
   ...Object.entries(ALIASES).map(([k, v]) => [norm(k), productImageMap[v]]),
 ].filter(([, img]) => img).sort((a, b) => b[0].length - a[0].length); // longest name wins ("black walnut" before "walnut")
 
-// Best photo for a stock item: exact flavour, then a flavour named inside it ("Red Banana" -> Banana), then its category
-export function imageForFlavour(name, category) {
+// Photo for a stock item: exact flavour, or a flavour named inside it ("Red Banana" -> Banana).
+// No match returns null so the card shows the category template, never an unrelated photo.
+export function imageForFlavour(name) {
   const n = ` ${norm(name)} `;
   const hit = KEYS.find(([k]) => n.includes(` ${k} `));
-  if (hit) return hit[1];
-  return categoryImages[norm(category).replace(/ /g, "")] || null;
+  return hit ? hit[1] : null;
 }

@@ -73,6 +73,9 @@ const Landing = () => {
   const next = useCallback(() => go(index + 1), [go, index]);
   const prev = useCallback(() => go(index - 1), [go, index]);
 
+  // Portrait frame only when every slide has a portrait mobile image, or an offer needs room for its copy
+  const mobileAspect = slides.every((s) => s.mobileImage) || slides.some((s) => s.isOffer) ? "aspect-[4/5]" : "aspect-[4/3]";
+
   const paused = count < 2 || hovered || userPaused || !inView || !tabVisible;
 
   const onKeyDown = (e) => {
@@ -91,7 +94,7 @@ const Landing = () => {
   return (
     <section
       ref={sectionRef}
-      className="relative h-[100svh] min-h-[560px] max-h-[1100px] w-full overflow-hidden bg-gray-950 text-white"
+      className="relative w-full bg-[#FBF8F1] px-3 pt-24 pb-4 sm:px-5 sm:pt-28 md:p-0 md:h-[100svh] md:min-h-[560px] md:max-h-[1100px] md:bg-gray-950 text-white"
       aria-roledescription="carousel"
       aria-label="Featured"
       tabIndex={0}
@@ -107,6 +110,8 @@ const Landing = () => {
         @keyframes hero-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
       `}</style>
 
+      {/* Mobile: a framed card with space around it (below the floating nav). md+: full-bleed */}
+      <div className={`relative w-full overflow-hidden bg-gray-950 rounded-[1.75rem] shadow-[0_20px_40px_-20px_rgba(0,0,0,0.45)] ${mobileAspect} md:aspect-auto md:h-full md:rounded-none md:shadow-none`}>
       {/* Images — stacked and cross-faded so there is never a blank frame */}
       {slides.map((s, i) => {
         const isActive = i === index;
@@ -141,16 +146,16 @@ const Landing = () => {
         return (
           <div key={o._id} className="absolute inset-0 z-[3] flex items-end md:items-center pointer-events-none">
             <div className="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-black/80 via-black/45 to-transparent" />
-            <div className="relative w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pb-28 sm:pb-32 md:pb-0 pointer-events-auto">
+            <div className="relative w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pb-20 sm:pb-24 md:pb-0 pointer-events-auto">
               <div className="max-w-xl motion-safe:animate-[hero-rise_700ms_ease-out_both]">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-gray-950 text-[11px] font-bold uppercase tracking-[0.18em]">
                   <Tag className="w-3.5 h-3.5" /> Limited offer
                 </span>
-                <h2 className="mt-4 font-outfit font-extrabold text-4xl sm:text-5xl lg:text-6xl leading-[1.05] tracking-tight text-white">{o.title}</h2>
-                {o.tagline && <p className="mt-3 text-base sm:text-lg text-white/85 leading-relaxed">{o.tagline}</p>}
-                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/85">
+                <h2 className="mt-3 md:mt-4 font-outfit font-extrabold text-2xl sm:text-4xl md:text-5xl lg:text-6xl leading-[1.05] tracking-tight text-white">{o.title}</h2>
+                {o.tagline && <p className="mt-2 md:mt-3 text-sm sm:text-base md:text-lg text-white/85 leading-relaxed line-clamp-2 md:line-clamp-none">{o.tagline}</p>}
+                <div className="mt-3 md:mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/85">
                   <span className="flex items-baseline gap-2">
-                    <span className="font-outfit text-3xl font-extrabold text-white">{rupees(o.pricePerPerson)}</span>
+                    <span className="font-outfit text-2xl md:text-3xl font-extrabold text-white">{rupees(o.pricePerPerson)}</span>
                     <span className="text-white/70">/ person</span>
                     {o.originalPrice > o.pricePerPerson && <span className="text-white/55 line-through">{rupees(o.originalPrice)}</span>}
                   </span>
@@ -158,7 +163,7 @@ const Landing = () => {
                   <span className="flex items-center gap-1.5"><MapPin className="w-4 h-4" />{o.branchCount} branch{o.branchCount === 1 ? "" : "es"}</span>
                 </div>
                 <Link to={`/offers/${o.offerId}`}
-                  className="mt-7 inline-flex items-center gap-2 h-12 sm:h-14 px-7 rounded-full bg-white text-gray-950 font-semibold text-base hover:bg-amber-300 transition-colors shadow-lg shadow-black/20">
+                  className="mt-4 md:mt-7 inline-flex items-center gap-2 h-11 sm:h-14 px-6 sm:px-7 rounded-full bg-white text-gray-950 font-semibold text-base hover:bg-amber-300 transition-colors shadow-lg shadow-black/20">
                   Book now <ArrowRight className="w-5 h-5" />
                 </Link>
               </div>
@@ -168,13 +173,13 @@ const Landing = () => {
       })()}
 
       {/* Light scrims so the nav and slide controls stay readable on any image */}
-      <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/30 to-transparent z-[2] pointer-events-none" />
-      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/50 via-black/15 to-transparent z-[2] pointer-events-none" />
+      <div className="hidden md:block absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/30 to-transparent z-[2] pointer-events-none" />
+      <div className="absolute inset-x-0 bottom-0 h-28 md:h-40 bg-gradient-to-t from-black/50 via-black/15 to-transparent z-[2] pointer-events-none" />
 
       {/* Controls */}
       {count > 1 && (
         <div className="absolute inset-x-0 bottom-0 z-[4]">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pb-7 sm:pb-10 flex items-end gap-4 sm:gap-6">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 pb-4 sm:pb-10 flex items-end gap-3 sm:gap-6">
             <p className="font-outfit font-bold tabular-nums text-sm text-white/90 shrink-0 pb-0.5">
               <span className="text-white text-lg">{String(index + 1).padStart(2, "0")}</span>
               <span className="text-white/50"> / {String(count).padStart(2, "0")}</span>
@@ -214,17 +219,18 @@ const Landing = () => {
                 {userPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
               </button>
               <button onClick={prev} aria-label="Previous slide"
-                className="w-11 h-11 flex items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur-md hover:bg-white hover:text-gray-900 transition-colors">
+                className="w-9 h-9 sm:w-11 sm:h-11 flex items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur-md hover:bg-white hover:text-gray-900 transition-colors">
                 <ChevronLeft className="w-5 h-5" />
               </button>
               <button onClick={next} aria-label="Next slide"
-                className="w-11 h-11 flex items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur-md hover:bg-white hover:text-gray-900 transition-colors">
+                className="w-9 h-9 sm:w-11 sm:h-11 flex items-center justify-center rounded-full border border-white/25 bg-white/10 backdrop-blur-md hover:bg-white hover:text-gray-900 transition-colors">
                 <ChevronRight className="w-5 h-5" />
               </button>
             </div>
           </div>
         </div>
       )}
+      </div>
     </section>
   );
 };

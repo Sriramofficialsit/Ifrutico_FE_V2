@@ -15,6 +15,7 @@ const Favorites = () => {
   const Data = [
     {
       name: "Sapota Delight",
+      badge: "Most loved",
       des: "Experience the unique, malty sweetness of farm-fresh Sapota blended into perfection.",
       ratings: 4.8,
       ratingCount: 156,
@@ -25,6 +26,7 @@ const Favorites = () => {
     },
     {
       name: "Creamy Custard Apple",
+      badge: "Top rated",
       des: "Made with handpicked Kolli Hills custard apples and farm-fresh cream.",
       ratings: 4.9,
       ratingCount: 92,
@@ -35,6 +37,7 @@ const Favorites = () => {
     },
     {
       name: "Premium Coffee",
+      badge: "Signature",
       des: "Rich Arabica bean infusion for the ultimate coffee lover's delight.",
       ratings: 4.7,
       ratingCount: 114,
@@ -151,7 +154,7 @@ const Favorites = () => {
       </Helmet>
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-16 sm:mb-20">
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-16">
           <motion.span
             className="text-primary-green font-inter font-bold tracking-widest uppercase text-sm block mb-4"
             initial={{ opacity: 0, y: 20 }}
@@ -180,21 +183,25 @@ const Favorites = () => {
           </motion.p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-8 lg:gap-12">
+        {/* Mobile: compact swipe row. Tablet and up: grid */}
+        <div className="-mx-4 px-4 sm:mx-auto flex sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 max-w-5xl overflow-x-auto sm:overflow-visible snap-x snap-mandatory scroll-px-4 pb-4 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {Data.map((curr, index) => (
             <motion.div
-              key={index}
-              initial={{ opacity: 0, scale: 0.9, y: 30 }}
-              whileInView={{ opacity: 1, scale: 1, y: 0 }}
+              key={curr.name}
+              className="snap-start shrink-0 w-[72%] max-w-[280px] sm:w-auto sm:max-w-none"
+              initial={{ opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: index * 0.1 }}
+              transition={{ duration: 0.5, delay: index * 0.08 }}
             >
               <Card1
                 name={curr.name}
                 des={curr.des}
                 ratings={curr.ratings}
+                ratingCount={curr.ratingCount}
                 img={curr.img}
                 price={curr.price}
+                badge={curr.badge}
               />
             </motion.div>
           ))}
@@ -202,7 +209,7 @@ const Favorites = () => {
 
         {/* Action Buttons */}
         <motion.div
-          className="mt-16 sm:mt-20 flex flex-col sm:flex-row items-center justify-center gap-4"
+          className="mt-10 sm:mt-16 flex flex-col sm:flex-row items-center justify-center gap-4"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}

@@ -162,7 +162,7 @@ const AvailableFlavors = () => {
               const look = CATEGORY[p.category] || DEFAULT_LOOK;
               const name = titleCase(p.name);
               const limited = p.availability === "limited";
-              const img = p.image ? assetUrl(p.image) : imageForFlavour(p.name, p.category);
+              const img = p.image ? assetUrl(p.image) : imageForFlavour(p.name);
               return (
                 <motion.article
                   key={p.key}
@@ -210,15 +210,16 @@ const AvailableFlavors = () => {
             })}
           </AnimatePresence>
 
-          {/* Closing card: always leads on to the full menu (and fills the row when only a few are in stock) */}
+          {/* Closing card: always leads on to the full menu (and fills the row when only a few are in stock).
+              On mobile it is a full-width row so its text never outgrows a half-width tile */}
           {items && filtered.length > 0 && (showAll || filtered.length <= PAGE) && (
             <Link to="/flavours#categories"
-              className="group relative aspect-[4/5] rounded-[1.75rem] overflow-hidden border-2 border-dashed border-white/20 bg-white/5 hover:bg-white/10 transition flex flex-col justify-between p-5 sm:p-6">
-              <span className="w-12 h-12 rounded-2xl bg-secondary-green/20 text-secondary-green flex items-center justify-center"><IceCreamCone className="w-6 h-6" /></span>
-              <div>
-                <p className="font-outfit text-xl sm:text-2xl font-extrabold leading-tight">See the full menu</p>
-                <p className="mt-1 text-sm text-white/60">55+ natural flavours, made to order for events.</p>
-                <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-secondary-green group-hover:gap-2.5 transition-all">Browse flavours <ArrowUpRight className="w-4 h-4" /></span>
+              className="group relative col-span-2 md:col-span-1 md:aspect-[4/5] rounded-[1.5rem] md:rounded-[1.75rem] overflow-hidden border-2 border-dashed border-white/20 bg-white/5 hover:bg-white/10 transition flex flex-row md:flex-col items-center md:items-stretch md:justify-between gap-4 p-4 sm:p-5 md:p-6">
+              <span className="shrink-0 w-12 h-12 rounded-2xl bg-secondary-green/20 text-secondary-green flex items-center justify-center"><IceCreamCone className="w-6 h-6" /></span>
+              <div className="min-w-0 flex-1 md:flex-none">
+                <p className="font-outfit text-lg sm:text-xl md:text-2xl font-extrabold leading-tight">See the full menu</p>
+                <p className="mt-1 text-[13px] sm:text-sm text-white/60">55+ natural flavours, made to order for events.</p>
+                <span className="mt-2 md:mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-secondary-green group-hover:gap-2.5 transition-all">Browse flavours <ArrowUpRight className="w-4 h-4" /></span>
               </div>
             </Link>
           )}

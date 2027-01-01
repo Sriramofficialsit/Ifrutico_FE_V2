@@ -103,7 +103,7 @@ const Categories = () => {
         </div>
 
         {/* Bento grid: Fruits leads, the rest follow */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 auto-rows-[200px] sm:auto-rows-[240px] lg:auto-rows-[220px] gap-3 sm:gap-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 auto-rows-[minmax(200px,auto)] sm:auto-rows-[minmax(240px,auto)] lg:auto-rows-[minmax(220px,auto)] gap-3 sm:gap-5">
           {Data.map((curr, index) => {
             const meta = CATEGORY_META[curr.category] || {};
             const items = menuData[curr.category] || [];
@@ -159,22 +159,22 @@ const Categories = () => {
             <div className="absolute right-16 -top-12 w-32 h-32 rounded-full bg-white/10" aria-hidden="true" />
             <div className="relative">
               <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/70">Can't decide?</p>
-              <h3 className="mt-2 font-outfit text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight max-w-sm">
+              <h3 className="mt-2 font-outfit text-xl sm:text-3xl font-extrabold tracking-tight leading-tight max-w-sm">
                 Tell us what you love, we'll pick your perfect scoop.
               </h3>
             </div>
-            <div className="relative flex flex-wrap gap-2 mt-4">
+            <div className="relative flex flex-col sm:flex-row sm:flex-wrap gap-2 mt-5">
               <button
                 type="button"
                 onClick={(e) => openOrderModal("General Enquiry", e)}
-                className="inline-flex items-center gap-2 h-11 px-5 rounded-full bg-white text-primary-green text-sm font-bold hover:bg-[#FBF8F1] transition"
+                className="inline-flex items-center justify-center gap-2 h-11 px-3 sm:px-5 rounded-full bg-white text-primary-green whitespace-nowrap text-sm font-bold hover:bg-[#FBF8F1] transition"
               >
                 <ShoppingBag className="w-4 h-4" /> Quick enquiry
               </button>
               <button
                 type="button"
                 onClick={() => openModal("Fruits")}
-                className="inline-flex items-center gap-2 h-11 px-5 rounded-full border border-white/40 text-white text-sm font-semibold hover:bg-white/10 transition"
+                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-3 sm:px-5 rounded-full border border-white/40 whitespace-nowrap text-white text-sm font-semibold hover:bg-white/10 transition"
               >
                 Browse all flavours <ArrowUpRight className="w-4 h-4" />
               </button>
